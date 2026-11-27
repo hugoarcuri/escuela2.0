@@ -11,14 +11,36 @@ export const LABELS_DEFAULT: Record<CampoNota, string> = {
   nota4: "N 4", nota5: "N 5", nota6: "N 6",
 };
 
+/** Columnas Int. adicionales. La Int. fija de siempre no se cuenta acá. */
+export const MAX_INTS_POR_CUATRI = 8;
+export const RE_ID_INT = /^i[1-9]\d*$/;
+
+export function esIdInt(v: unknown): v is string {
+  return typeof v === "string" && RE_ID_INT.test(v);
+}
+
+export function labelInt(id: string): string {
+  const n = Number(id.slice(1));
+  return Number.isInteger(n) && n > 0 ? `Int. ${n}` : "Int.";
+}
+
+export function siguienteIdInt(activos: string[]): string | null {
+  for (let n = 1; n <= MAX_INTS_POR_CUATRI; n++) {
+    if (!activos.includes(`i${n}`)) return `i${n}`;
+  }
+  return null;
+}
+
 export interface NotasConfig {
   campos1: CampoNota[];
   campos2: CampoNota[];
+  ints1: string[];
+  ints2: string[];
   labels: Record<string, string>;
 }
 
 export function defaultNotasConfig(): NotasConfig {
-  return { campos1: [...CAMPOS_1C], campos2: [...CAMPOS_2C], labels: {} };
+  return { campos1: [...CAMPOS_1C], campos2: [...CAMPOS_2C], ints1: [], ints2: [], labels: {} };
 }
 
 export function configClave(materiaId: number, anioLectivo: number): string {
@@ -37,11 +59,15 @@ export function parseNotasConfig(valor?: string | null): NotasConfig {
       // Un array vacío es válido: el usuario puede quitar todas las columnas.
       return Array.from(new Set(lista));
     };
+    const filtrarInts = (arr: unknown): string[] => {
+      if (!Array.isArray(arr)) return [];
+      return Array.from(new Set(arr.filter(esIdInt))).slice(0, MAX_INTS_POR_CUATRI);
+    };
     const labelsRaw = raw.labels;
     const labels: Record<string, string> = {};
     if (labelsRaw && typeof labelsRaw === "object") {
       for (const [k, v] of Object.entries(labelsRaw)) {
-        if ((TODOS_CAMPOS as string[]).includes(k) && typeof v === "string" && v.trim()) {
+        if (((TODOS_CAMPOS as string[]).includes(k) || esIdInt(k)) && typeof v === "string" && v.trim()) {
           labels[k] = v.trim().slice(0, 30);
         }
       }
@@ -49,6 +75,8 @@ export function parseNotasConfig(valor?: string | null): NotasConfig {
     return {
       campos1: filtrar(raw.campos1, CAMPOS_1C, CAMPOS_1C),
       campos2: filtrar(raw.campos2, CAMPOS_2C, CAMPOS_2C),
+      ints1: filtrarInts(raw.ints1),
+      ints2: filtrarInts(raw.ints2),
       labels,
     };
   } catch {
@@ -60,8 +88,10 @@ export function serializeNotasConfig(config: NotasConfig): string {
   return JSON.stringify(config);
 }
 
-export function labelDe(config: NotasConfig, campo: CampoNota): string {
-  return config.labels[campo] || LABELS_DEFAULT[campo];
+export function labelDe(config: NotasConfig, campo: string): string {
+  return config.labels[campo]
+    || LABELS_DEFAULT[campo as CampoNota]
+    || (esIdInt(campo) ? labelInt(campo) : campo);
 }
 
 /** Primer campo libre: ni activo en este cuatrimestre ni usado en el otro. */

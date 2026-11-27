@@ -6,6 +6,13 @@ export function claveIntensificacion(materiaId: number, anioLectivo: number, cua
   return `intensificacion${cuatri}_${materiaId}_${anioLectivo}`;
 }
 
+/** Clave de una columna Int. adicional, configurable por materia/año. */
+export function claveIntensificacionColumna(
+  materiaId: number, anioLectivo: number, cuatri: CuatriInt, id: string,
+): string {
+  return `intensificacion_${cuatri}_${id}_${materiaId}_${anioLectivo}`;
+}
+
 /** Acepta tanto un mapa { "3": 7 } como un array [{ alumnoId: 3, valor: 7 }]. */
 export function parseIntensificaciones(valor?: string | null): Record<number, number> {
   const out: Record<number, number> = {};

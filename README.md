@@ -43,10 +43,10 @@ El backup JSON exporta e importa las 9 tablas, incluidas agenda y asistencias. U
 Por cuatrimestre se promedian las notas cargadas:
 
 - `Promedio >= 7` → **TEA**.
-- `Promedio < 7` → **TEP**, pero si `Int. >= 4` pasa a **TEA por intensificación** (se marca con `*` en el informe).
-- `Promedio < 7` e `Int. < 4` (o vacía) → sigue en **TEP**.
+- `Promedio < 7` → **TEP**, pero si cualquiera de las columnas `Int.` del cuatrimestre es `>= 4` pasa a **TEA por intensificación** (se marca con `*` en el informe).
+- `Promedio < 7` y todas las `Int.` `< 4` (o vacías) → sigue en **TEP**.
 
-La **nota final** aprueba si ambos cuatrimestres quedaron aprobados (TEA directo o por intensificación); si cualquiera de los dos quedó en TEP sin intensificación válida, desaprueba. Cuando se aprobó por intensificación, **N Final es la menor de las Int. usadas**; si no se intensificó, N Final es el promedio de ambos cuatrimestres.
+La **nota final** aprueba si ambos cuatrimestres quedaron aprobados (TEA directo o por intensificación); si cualquiera de los dos quedó en TEP sin intensificación válida, desaprueba. Cuando se aprobó por intensificación, **N Final es la menor de las Int. que sirvieron** (fija o agregadas); si no se intensificó, N Final es el promedio de ambos cuatrimestres.
 
 ## Columnas de notas
 
@@ -54,15 +54,16 @@ En la pestaña **Alumnos**, hacer clic en **1° cuatrimestre · columnas** o **2
 
 - Permite **renombrar** cada columna haciendo clic en su encabezado o en el panel.
 - Permite **quitar** columnas; al hacerlo se borran las notas de ese campo para esa materia/año (se pide confirmación).
-- Permite **agregar** columnas usando los campos libres. Hay 6 campos de notas en total (`nota1`…`nota6`) y se pueden distribuir entre los dos cuatrimestres: uno puede tener hasta 6 y el otro 0. Para pasar un campo de un cuatrimestre a otro, primero quitá la columna donde está (esto borra sus notas) y después agregá la columna libre en el otro.
+- Permite **agregar** columnas de dos tipos: **Nota** (`N 1`, `N 2`…) e **Int.** (intensificación). Las notas usan los 6 campos libres (`nota1`…`nota6`) y se distribuyen entre los dos cuatrimestres; las `Int.` son columnas aparte, no ocupan ese cupo y se agregan varias por cuatrimestre (hasta 8). Para pasar un campo de nota de un cuatrimestre a otro, primero quitá la columna donde está (esto borra sus notas) y después agregá la columna libre en el otro.
+- El orden de cada bloque sigue la planilla RITE: **Inf**, notas, **N.A** (si está visible), promedio del cuatrimestre y, al final, la columna **Int.** fija más las `Int.` agregadas.
 
-El botón **Borrar notas** abre un menú chico con cuatro acciones directas: elegir una columna y **Borrar columna**, **Borrar 1 cuatrimestre**, **Borrar 2 cuatrimestre** y **Borrar el año**. Todas piden confirmación y la configuración de columnas no se modifica.
+El botón **Borrar notas** abre un menú chico con cuatro acciones directas: elegir una columna (nota o `Int.`) y **Borrar columna**, **Borrar 1 cuatrimestre**, **Borrar 2 cuatrimestre** y **Borrar el año**. Todas piden confirmación, incluyen las `Int.` correspondientes y no modifican la configuración de columnas ni tocan **N.A**.
 
 **N.A (nota de asistencia) no se borra nunca** y tampoco interviene en las reglas de aprobación. El casillero **N.A** en la barra de herramientas solo muestra u oculta esas dos columnas; los valores se conservan y la preferencia se guarda en `settings` (`mostrarNotasAsistencia`).
 
 La configuración se guarda en `settings` (clave `notasConfig_<materiaId>_<anioLectivo>`), por lo que viaja en el backup.
 
-Cada cuatrimestre tiene además una columna fija **Int.** (Intensificación) al final del bloque, después del promedio (`1°C` / `2°C`), editable con un valor 0–10. No entra en los promedios, pero decide la aprobación cuando el promedio es menor a 7 y, si se usa, es la nota final. Su valor se guarda por alumno/materia/año/cuatrimestre en `settings` (claves `intensificacion1_<materiaId>_<anioLectivo>` e `intensificacion2_<materiaId>_<anioLectivo>`) y también viaja en el backup.
+Cada cuatrimestre tiene además una columna fija **Int.** (Intensificación) al final del bloque, después del promedio (`1°C` / `2°C`), editable con un valor 0–10. Las columnas `Int.` que agregues van después de esa fija, también al final del cuatrimestre. Ninguna entra en los promedios, pero cualquiera decide la aprobación cuando el promedio es menor a 7 y, si se usa, define la nota final. Los valores se guardan por alumno/materia/año/cuatrimestre en `settings` (claves `intensificacion1_<materiaId>_<anioLectivo>`, `intensificacion2_<materiaId>_<anioLectivo>` e `intensificacion_<cuatri>_<id>_<materiaId>_<anioLectivo>` para las agregadas) y también viajan en el backup.
 
 La columna **Apellido y Nombre** se autoajusta al texto más ancho (medido con Inter, incluido el encabezado, y recalculado cuando carga la fuente) en **Alumnos** y **Asistencias**, y se mantiene fija al desplazarse horizontalmente. Podés arrastrar su borde derecho para hacerla más ancha o más angosta; un doble clic vuelve al autoajuste. La tabla usa anchos compactos y el Estado final se resume en `✓`/`✗` (el detalle está en el tooltip) para aprovechar mejor la pantalla.
 

@@ -29,6 +29,12 @@ export interface Alumno extends AlumnoDB {
   notaAsistencia2: number | null;
   intensificacion1: number | null;
   intensificacion2: number | null;
+  /** Valores de las columnas Int. adicionales, por id de columna. */
+  ints1: Record<string, number | null>;
+  ints2: Record<string, number | null>;
+  /** Menor Int. que efectivamente aprobó cada cuatrimestre (para el tooltip). */
+  intEfectiva1: number | null;
+  intEfectiva2: number | null;
 }
 export interface AlumnoFormData {
   apellidoNombre: string;
@@ -57,9 +63,21 @@ export function calcNota2C(a: AlumnoDB, campos: CampoNota[] = CAMPOS_2C): number
   const nums = campos.map(c => a[c]).filter((v): v is number => v !== null);
   return nums.length > 0 ? Math.round((nums.reduce((s, v) => s + v, 0) / nums.length) * 100) / 100 : null;
 }
-/** Un cuatrimestre aprueba con promedio >= 7 o, si dio TEP, con Int. >= 4. */
-export function calcAprobadoCuatri(notaC: number | null, int: number | null): boolean {
-  return (notaC !== null && notaC >= 7) || (int !== null && int >= 4);
+type IntLike = number | null | (number | null)[];
+
+function valoresInt(int: IntLike): number[] {
+  const lista = Array.isArray(int) ? int : [int];
+  return lista.filter((v): v is number => v !== null && Number.isFinite(v));
+}
+
+function menorAprobatoria(vals: number[]): number | null {
+  const aptas = vals.filter(v => v >= 4);
+  return aptas.length ? Math.min(...aptas) : null;
+}
+
+/** Un cuatrimestre aprueba con promedio >= 7 o con cualquier Int. >= 4. */
+export function calcAprobadoCuatri(notaC: number | null, int: IntLike): boolean {
+  return (notaC !== null && notaC >= 7) || menorAprobatoria(valoresInt(int)) !== null;
 }
 /**
  * Nota final: si se aprobó por intensificación, vale la menor Int. usada.
@@ -67,13 +85,21 @@ export function calcAprobadoCuatri(notaC: number | null, int: number | null): bo
  */
 export function calcNotaFinal(
   n1c: number | null, n2c: number | null,
-  int1: number | null, int2: number | null,
+  int1: IntLike, int2: IntLike,
   notaFinalManual: number | null, modoManual: boolean,
 ): number | null {
   if (modoManual && notaFinalManual !== null) return notaFinalManual;
+  const v1 = valoresInt(int1);
+  const v2 = valoresInt(int2);
   const intensificadas: number[] = [];
-  if (n1c !== null && n1c < 7 && int1 !== null && int1 >= 4) intensificadas.push(int1);
-  if (n2c !== null && n2c < 7 && int2 !== null && int2 >= 4) intensificadas.push(int2);
+  if (n1c !== null && n1c < 7) {
+    const m = menorAprobatoria(v1);
+    if (m !== null) intensificadas.push(m);
+  }
+  if (n2c !== null && n2c < 7) {
+    const m = menorAprobatoria(v2);
+    if (m !== null) intensificadas.push(m);
+  }
   if (intensificadas.length) return Math.min(...intensificadas);
   return calcPromedio([n1c, n2c]);
 }
@@ -84,32 +110,39 @@ export function calcPromedio(vals: (number | null)[]): number | null {
 export function calcSituacion(aprobado1: boolean, aprobado2: boolean): string {
   return aprobado1 && aprobado2 ? "Aprobado" : "Desaprobado";
 }
-export function calcInforme(notaC: number | null, int: number | null = null): string | null {
+export function calcInforme(notaC: number | null, int: IntLike = null): string | null {
   if (calcAprobadoCuatri(notaC, int)) return "TEA";
-  if (notaC === null && (int === null || int < 4)) return null;
+  if (notaC === null) return null;
   return "TEP";
 }
 export function mapAlumno(
   a: AlumnoDB, modoManual: boolean, config: NotasConfig = defaultNotasConfig(),
   int1: number | null = null, int2: number | null = null,
+  ints1: Record<string, number | null> = {}, ints2: Record<string, number | null> = {},
 ): Alumno {
   const nota1C = calcNota1C(a, config.campos1);
   const nota2C = calcNota2C(a, config.campos2);
-  const notaFinal = calcNotaFinal(nota1C, nota2C, int1, int2, a.notaFinalManual, modoManual);
-  const aprobado1 = calcAprobadoCuatri(nota1C, int1);
-  const aprobado2 = calcAprobadoCuatri(nota2C, int2);
+  const vals1 = [int1, ...Object.values(ints1)];
+  const vals2 = [int2, ...Object.values(ints2)];
+  const notaFinal = calcNotaFinal(nota1C, nota2C, vals1, vals2, a.notaFinalManual, modoManual);
+  const aprobado1 = calcAprobadoCuatri(nota1C, vals1);
+  const aprobado2 = calcAprobadoCuatri(nota2C, vals2);
   return {
     ...a,
     nota1C,
     nota2C,
     notaFinal,
     situacionFinal: calcSituacion(aprobado1, aprobado2),
-    informe1: calcInforme(nota1C, int1),
-    informe2: calcInforme(nota2C, int2),
+    informe1: calcInforme(nota1C, vals1),
+    informe2: calcInforme(nota2C, vals2),
     notaAsistencia1: null,
     notaAsistencia2: null,
     intensificacion1: int1,
     intensificacion2: int2,
+    ints1,
+    ints2,
+    intEfectiva1: menorAprobatoria(valoresInt(vals1)),
+    intEfectiva2: menorAprobatoria(valoresInt(vals2)),
   };
 }
 

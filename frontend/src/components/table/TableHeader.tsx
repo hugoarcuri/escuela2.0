@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { labelDe } from "../../lib/notasConfig";
-import type { CampoNota, NotasConfig } from "../../lib/notasConfig";
+import type { NotasConfig } from "../../lib/notasConfig";
 
 interface Props {
   allSelected: boolean;
@@ -12,7 +12,7 @@ interface Props {
   mostrarNA: boolean;
   onNameWidthChange: (ancho: number) => void;
   onNameWidthCommit: (ancho: number | null) => void;
-  onRename: (campo: CampoNota, valor: string) => void;
+  onRename: (campo: string, valor: string) => void;
   onOpenColumns: () => void;
 }
 
@@ -20,7 +20,7 @@ interface ColDef {
   key: string;
   label: string;
   tooltip: string;
-  campo?: CampoNota;
+  campo?: string;
   minW?: number;
   thickLeft?: boolean;
 }
@@ -45,34 +45,43 @@ export default function TableHeader({
   allSelected, onToggleAll, hasRows, config, nameWidth, autoNameWidth, mostrarNA,
   onNameWidthChange, onNameWidthCommit, onRename, onOpenColumns,
 }: Props) {
-  const [editing, setEditing] = useState<CampoNota | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const notaCols = (campos: CampoNota[], segundo: boolean): ColDef[] => campos.map((campo, i) => ({
+  const notaCols = (campos: string[]): ColDef[] => campos.map(campo => ({
     key: campo,
     label: labelDe(config, campo),
     tooltip: labelDe(config, campo),
     campo,
     minW: 32,
-    thickLeft: segundo && i === 0,
   }));
   const naCol = (cuatri: 1 | 2): ColDef => ({
     key: `N.A ${cuatri}`, label: "N.A", tooltip: TOOLTIPS[`N.A ${cuatri}`], minW: 32,
   });
+  const intCols = (ids: string[], cuatri: 1 | 2): ColDef[] => ids.map(id => ({
+    key: `int${cuatri}:${id}`,
+    label: labelDe(config, id),
+    tooltip: `Intensificación ${cuatri}°C · ${labelDe(config, id)}`,
+    campo: id,
+    minW: 30,
+  }));
 
+  // Orden tipo RITE: informe (IP), notas, N.A, promedio e Int. al final de cada cuatrimestre.
   const cols: ColDef[] = [
     { key: "", label: "", tooltip: "", minW: 28 },
     { key: "Apellido y Nombre", label: "Apellido y Nombre", tooltip: "Arrastrá el borde para cambiar el ancho", minW: nameWidth },
-    ...notaCols(config.campos1, false),
-    ...(mostrarNA ? [naCol(1)] : []),
     { key: "Inf 1", label: "Inf", tooltip: TOOLTIPS["Inf 1"], minW: 30 },
+    ...notaCols(config.campos1),
+    ...(mostrarNA ? [naCol(1)] : []),
     { key: "1°C", label: "1°C", tooltip: TOOLTIPS["1°C"], minW: 38 },
     { key: "Int. 1", label: "Int.", tooltip: TOOLTIPS["Int. 1"], minW: 28 },
-    ...notaCols(config.campos2, true),
+    ...intCols(config.ints1, 1),
+    { key: "Inf 2", label: "Inf", tooltip: TOOLTIPS["Inf 2"], minW: 30, thickLeft: true },
+    ...notaCols(config.campos2),
     ...(mostrarNA ? [naCol(2)] : []),
-    { key: "Inf 2", label: "Inf", tooltip: TOOLTIPS["Inf 2"], minW: 30 },
     { key: "2°C", label: "2°C", tooltip: TOOLTIPS["2°C"], minW: 38 },
     { key: "Int. 2", label: "Int.", tooltip: TOOLTIPS["Int. 2"], minW: 28 },
+    ...intCols(config.ints2, 2),
     { key: "N Final", label: "Final", tooltip: TOOLTIPS["N Final"], minW: 40 },
     { key: "Sit.", label: "Sit.", tooltip: TOOLTIPS["Sit."], minW: 44 },
     { key: "Obs.", label: "Obs.", tooltip: TOOLTIPS["Obs."], minW: 48 },
@@ -106,15 +115,16 @@ export default function TableHeader({
   };
   const thCheck: React.CSSProperties = { ...thBase, position: "sticky", left: 0, zIndex: 15 };
 
-  const porCuatri = 3 + (mostrarNA ? 1 : 0);
+  const porCuatri1 = 3 + (mostrarNA ? 1 : 0) + config.ints1.length;
+  const porCuatri2 = 3 + (mostrarNA ? 1 : 0) + config.ints2.length;
   const groups = [
     { label: "", colSpan: 2 },
-    { label: "1° cuatrimestre", colSpan: config.campos1.length + porCuatri },
-    { label: "2° cuatrimestre", colSpan: config.campos2.length + porCuatri, thickLeft: true },
+    { label: "1° cuatrimestre", colSpan: config.campos1.length + porCuatri1 },
+    { label: "2° cuatrimestre", colSpan: config.campos2.length + porCuatri2, thickLeft: true },
     { label: "", colSpan: 3 },
   ];
 
-  function saveEdit(campo: CampoNota, input: HTMLInputElement | null) {
+  function saveEdit(campo: string, input: HTMLInputElement | null) {
     onRename(campo, input?.value || "");
     setEditing(null);
   }
@@ -194,7 +204,7 @@ export default function TableHeader({
                     title="Arrastrá para redimensionar · doble clic para autoajustar"
                     style={{ position: "absolute", right: -3, top: 0, bottom: 0, width: 7, cursor: "col-resize", zIndex: 20 }} />
                 </>
-              ) : c.campo && editing === c.campo ? (
+              ) : c.campo && editing === c.key ? (
                 <input ref={inputRef} type="text" defaultValue={labelDe(config, c.campo)}
                   onBlur={() => saveEdit(c.campo!, inputRef.current)}
                   onKeyDown={e => {
@@ -205,7 +215,7 @@ export default function TableHeader({
                   style={{ backgroundColor: "var(--bg-card)", color: "var(--text-primary)" }}
                   autoFocus />
               ) : (
-                <span onClick={() => c.campo && setEditing(c.campo)}
+                <span onClick={() => c.campo && setEditing(c.key)}
                   style={{ cursor: c.campo ? "pointer" : "default" }}>
                   {c.label}
                 </span>

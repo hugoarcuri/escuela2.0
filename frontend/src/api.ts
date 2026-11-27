@@ -4,7 +4,10 @@ import { mapAlumno } from "./types";
 import { esEstadoPresente, fechaISO, fechasDeCursada, mesDeFecha } from "./lib/fechas";
 import { configClave, defaultNotasConfig, parseNotasConfig, serializeNotasConfig } from "./lib/notasConfig";
 import type { CampoNota, NotasConfig } from "./lib/notasConfig";
-import { claveIntensificacion, parseIntensificaciones, serializeIntensificaciones } from "./lib/intensificacion";
+import {
+  claveIntensificacion, claveIntensificacionColumna,
+  parseIntensificaciones, serializeIntensificaciones,
+} from "./lib/intensificacion";
 import type { CuatriInt } from "./lib/intensificacion";
 
 /* Escuelas */
@@ -83,7 +86,25 @@ let _notaFinalMode = "auto";
 let _notasConfig: NotasConfig = defaultNotasConfig();
 let _intensificacion1: Record<number, number> = {};
 let _intensificacion2: Record<number, number> = {};
+let _ints1: Record<string, Record<number, number>> = {};
+let _ints2: Record<string, Record<number, number>> = {};
 export function setNotaFinalMode(m: string) { _notaFinalMode = m; }
+
+function mapasIntExtra(
+  config: NotasConfig, settings: Record<string, string>,
+  materiaId: number, anioLectivo: number, cuatri: CuatriInt,
+): Record<string, Record<number, number>> {
+  const ids = cuatri === 1 ? config.ints1 : config.ints2;
+  const out: Record<string, Record<number, number>> = {};
+  for (const id of ids) out[id] = parseIntensificaciones(settings[claveIntensificacionColumna(materiaId, anioLectivo, cuatri, id)]);
+  return out;
+}
+
+function valoresIntExtra(alumnoId: number, mapas: Record<string, Record<number, number>>): Record<string, number | null> {
+  const out: Record<string, number | null> = {};
+  for (const [id, map] of Object.entries(mapas)) out[id] = map[alumnoId] ?? null;
+  return out;
+}
 
 export async function getAlumnos(params: { escuelaId: number; cursoId: number; materiaId: number; anioLectivo?: number; search?: string; filtro?: string }): Promise<Alumno[]> {
   const settings = await getSettings();
@@ -92,8 +113,12 @@ export async function getAlumnos(params: { escuelaId: number; cursoId: number; m
   _notasConfig = config;
   const intens1 = parseIntensificaciones(settings[claveIntensificacion(params.materiaId, anio, 1)]);
   const intens2 = parseIntensificaciones(settings[claveIntensificacion(params.materiaId, anio, 2)]);
+  const ints1 = mapasIntExtra(config, settings, params.materiaId, anio, 1);
+  const ints2 = mapasIntExtra(config, settings, params.materiaId, anio, 2);
   _intensificacion1 = intens1;
   _intensificacion2 = intens2;
+  _ints1 = ints1;
+  _ints2 = ints2;
   let q = supabase.from("alumnos").select("*").eq("escuelaId", params.escuelaId).eq("cursoId", params.cursoId).eq("materiaId", params.materiaId);
   if (params.anioLectivo) q = q.eq("anioLectivo", params.anioLectivo);
   if (params.search) q = q.ilike("apellidoNombre", `%${params.search}%`);
@@ -104,22 +129,38 @@ export async function getAlumnos(params: { escuelaId: number; cursoId: number; m
   const { data, error } = await q;
   if (error) throw error;
   return (data ?? []).map((a: AlumnoDB) =>
-    mapAlumno(a, _notaFinalMode === "manual", config, intens1[a.id] ?? null, intens2[a.id] ?? null));
+    mapAlumno(
+      a, _notaFinalMode === "manual", config,
+      intens1[a.id] ?? null, intens2[a.id] ?? null,
+      valoresIntExtra(a.id, ints1), valoresIntExtra(a.id, ints2),
+    ));
 }
 export async function createAlumno(alumno: Partial<AlumnoDB>): Promise<Alumno> {
   const { data, error } = await supabase.from("alumnos").insert(alumno).select().single();
   if (error) throw error;
-  return mapAlumno(data, _notaFinalMode === "manual", _notasConfig, _intensificacion1[data.id] ?? null, _intensificacion2[data.id] ?? null);
+  return mapAlumno(
+    data, _notaFinalMode === "manual", _notasConfig,
+    _intensificacion1[data.id] ?? null, _intensificacion2[data.id] ?? null,
+    valoresIntExtra(data.id, _ints1), valoresIntExtra(data.id, _ints2),
+  );
 }
 export async function updateAlumno(id: number, alumno: Partial<AlumnoDB>): Promise<Alumno> {
   const { data, error } = await supabase.from("alumnos").update(alumno).eq("id", id).select().single();
   if (error) throw error;
-  return mapAlumno(data, _notaFinalMode === "manual", _notasConfig, _intensificacion1[data.id] ?? null, _intensificacion2[data.id] ?? null);
+  return mapAlumno(
+    data, _notaFinalMode === "manual", _notasConfig,
+    _intensificacion1[data.id] ?? null, _intensificacion2[data.id] ?? null,
+    valoresIntExtra(data.id, _ints1), valoresIntExtra(data.id, _ints2),
+  );
 }
 export async function batchUpdateAlumno(id: number, updates: any): Promise<Alumno> {
   const { data, error } = await supabase.from("alumnos").update(updates).eq("id", id).select().single();
   if (error) throw error;
-  return mapAlumno(data, _notaFinalMode === "manual", _notasConfig, _intensificacion1[data.id] ?? null, _intensificacion2[data.id] ?? null);
+  return mapAlumno(
+    data, _notaFinalMode === "manual", _notasConfig,
+    _intensificacion1[data.id] ?? null, _intensificacion2[data.id] ?? null,
+    valoresIntExtra(data.id, _ints1), valoresIntExtra(data.id, _ints2),
+  );
 }
 export async function deleteAlumno(id: number): Promise<void> {
   const { error } = await supabase.from("alumnos").delete().eq("id", id);
@@ -203,16 +244,19 @@ export async function clearNotaColumn(materiaId: number, anioLectivo: number, ca
   return ids.length;
 }
 
-/** Borra una columna completa sin quitarla de la configuración. */
-export async function clearNotasCuatri(materiaId: number, anioLectivo: number, campos: CampoNota[], cuatri: CuatriInt): Promise<number> {
+/** Borra un cuatrimestre completo sin quitar columnas de la configuración. */
+export async function clearNotasCuatri(materiaId: number, anioLectivo: number, config: NotasConfig, cuatri: CuatriInt): Promise<number> {
+  const campos = cuatri === 1 ? config.campos1 : config.campos2;
+  const ids = cuatri === 1 ? config.ints1 : config.ints2;
   let borradas = 0;
   for (const campo of campos) borradas += await clearNotaColumn(materiaId, anioLectivo, campo);
   await clearIntensificacion(materiaId, anioLectivo, cuatri);
+  for (const id of ids) await clearIntensificacionColumna(materiaId, anioLectivo, cuatri, id);
   return borradas;
 }
 export async function clearNotasAnio(materiaId: number, anioLectivo: number, config: NotasConfig): Promise<number> {
-  const uno = await clearNotasCuatri(materiaId, anioLectivo, config.campos1, 1);
-  const dos = await clearNotasCuatri(materiaId, anioLectivo, config.campos2, 2);
+  const uno = await clearNotasCuatri(materiaId, anioLectivo, config, 1);
+  const dos = await clearNotasCuatri(materiaId, anioLectivo, config, 2);
   return uno + dos;
 }
 
@@ -235,6 +279,26 @@ export async function saveIntensificacion(materiaId: number, anioLectivo: number
   await saveSettings({ [clave]: serializeIntensificaciones(map) });
   if (cuatri === 1) _intensificacion1 = map;
   else _intensificacion2 = map;
+}
+
+export async function clearIntensificacionColumna(
+  materiaId: number, anioLectivo: number, cuatri: CuatriInt, id: string,
+): Promise<void> {
+  await saveSettings({ [claveIntensificacionColumna(materiaId, anioLectivo, cuatri, id)]: "{}" });
+  const dest = cuatri === 1 ? _ints1 : _ints2;
+  delete dest[id];
+}
+
+export async function saveIntensificacionColumna(
+  materiaId: number, anioLectivo: number, cuatri: CuatriInt, id: string, alumnoId: number, valor: number | null,
+): Promise<void> {
+  const clave = claveIntensificacionColumna(materiaId, anioLectivo, cuatri, id);
+  const settings = await getSettings();
+  const map = parseIntensificaciones(settings[clave]);
+  if (valor === null) delete map[alumnoId];
+  else map[alumnoId] = valor;
+  await saveSettings({ [clave]: serializeIntensificaciones(map) });
+  (cuatri === 1 ? _ints1 : _ints2)[id] = map;
 }
 
 /* Backup */
