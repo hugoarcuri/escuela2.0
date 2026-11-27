@@ -59,7 +59,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
   const [savedMsg, setSavedMsg] = useState("");
   const [filtro, setFiltro] = useState("todos");
   const [config, setConfig] = useState<NotasConfig>(defaultNotasConfig);
-  const [columnsOpen, setColumnsOpen] = useState(false);
+  const [modalMode, setModalMode] = useState<"columnas" | "borrar" | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const savingRef = useRef(false);
   const { confirm, modal: confirmModal } = useConfirm();
@@ -245,7 +245,8 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
           <option value="aprobados">Aprobados</option>
           <option value="desaprobados">Desaprobados</option>
         </select>
-        <button onClick={() => setColumnsOpen(true)} className="btn btn-ghost btn-xs" title="Agregar o quitar columnas de notas">Columnas de notas</button>
+        <button onClick={() => setModalMode("columnas")} className="btn btn-ghost btn-xs" title="Agregar o quitar columnas de notas">Columnas de notas</button>
+        <button onClick={() => setModalMode("borrar")} className="btn btn-ghost btn-xs" title="Borrar notas por columna, cuatrimestre o año">Borrar notas</button>
         <span className="text-xs" style={{ color: "var(--text-secondary)" }}>{filtered.length} de {alumnos.length}</span>
         {selected.size > 0 && (
           <div className="flex items-center gap-2 ml-auto">
@@ -420,14 +421,15 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
       <div className="px-3 py-1 text-xs border-t shrink-0" style={{ color: "var(--text-secondary)", borderColor: "var(--border-color)" }}>
         {filtered.length} alumno{filtered.length !== 1 ? "s" : ""} · Clic en celda para editar · Enter/Tab siguiente · Esc cancelar
       </div>
-      {columnsOpen && (
+      {modalMode && (
         <NotasColumnsModal
           materiaId={materiaId}
           anioLectivo={anioLectivo}
           config={config}
           onChange={setConfig}
-          onColumnRemoved={onRefresh}
-          onClose={() => setColumnsOpen(false)}
+          onDataCleared={onRefresh}
+          modo={modalMode}
+          onClose={() => setModalMode(null)}
         />
       )}
       {confirmModal}

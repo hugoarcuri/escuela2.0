@@ -183,7 +183,25 @@ export async function clearNotaColumn(materiaId: number, anioLectivo: number, ca
   return ids.length;
 }
 
+/** Borra una columna completa sin quitarla de la configuración. */
+export async function clearNotasCuatri(materiaId: number, anioLectivo: number, campos: CampoNota[], cuatri: CuatriInt): Promise<number> {
+  let borradas = 0;
+  for (const campo of campos) borradas += await clearNotaColumn(materiaId, anioLectivo, campo);
+  await clearIntensificacion(materiaId, anioLectivo, cuatri);
+  return borradas;
+}
+export async function clearNotasAnio(materiaId: number, anioLectivo: number, config: NotasConfig): Promise<number> {
+  const uno = await clearNotasCuatri(materiaId, anioLectivo, config.campos1, 1);
+  const dos = await clearNotasCuatri(materiaId, anioLectivo, config.campos2, 2);
+  return uno + dos;
+}
+
 /* Intensificación (por alumno, materia, año y cuatrimestre) */
+export async function clearIntensificacion(materiaId: number, anioLectivo: number, cuatri: CuatriInt): Promise<void> {
+  await saveSettings({ [claveIntensificacion(materiaId, anioLectivo, cuatri)]: "{}" });
+  if (cuatri === 1) _intensificacion1 = {};
+  else _intensificacion2 = {};
+}
 export async function getIntensificacion(materiaId: number, anioLectivo: number, cuatri: CuatriInt, alumnoId: number): Promise<number | null> {
   const settings = await getSettings();
   return parseIntensificaciones(settings[claveIntensificacion(materiaId, anioLectivo, cuatri)])[alumnoId] ?? null;

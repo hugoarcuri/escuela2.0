@@ -56,6 +56,14 @@ En la pestaña **Alumnos**, el botón **Columnas de notas** (o el engranaje en l
 - Permite **quitar** columnas; al hacerlo se borran las notas de ese campo para esa materia/año (se pide confirmación).
 - Permite **agregar** columnas usando los campos libres. Hay 6 campos de notas en total (`nota1`…`nota6`) y se pueden distribuir entre los dos cuatrimestres: uno puede tener hasta 6 y el otro 0. Para pasar un campo de un cuatrimestre a otro, primero quitá la columna donde está (esto borra sus notas) y después agregá la columna libre en el otro.
 
+El botón **Borrar notas** abre el mismo panel directamente en la sección **Borrar notas**, con tres alcances:
+
+- **Borrar columna**: vacía solo la columna elegida, sin quitarla de la configuración.
+- **Borrar 1er / 2do cuatrimestre**: vacía todas las notas activas de ese cuatrimestre y su `Int.`.
+- **Borrar todo el año**: vacía las notas de ambos cuatrimestres y sus `Int.` para esa materia/año.
+
+Todos piden confirmación. La configuración de columnas no se modifica.
+
 La configuración se guarda en `settings` (clave `notasConfig_<materiaId>_<anioLectivo>`), por lo que viaja en el backup.
 
 Cada cuatrimestre tiene además una columna fija **Int.** (Intensificación), editable con un valor 0–10. Es informativa: no entra en los promedios ni en la nota final. Su valor se guarda por alumno/materia/año/cuatrimestre en `settings` (claves `intensificacion1_<materiaId>_<anioLectivo>` e `intensificacion2_<materiaId>_<anioLectivo>`) y también viaja en el backup.
