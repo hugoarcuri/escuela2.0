@@ -97,14 +97,14 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
   async function saveEdit() {
     if (!editing || savingRef.current) return;
     const { alumnoId, campo } = editing;
-    const parsed = campo === "observaciones" ? editValue : parseVal(editValue);
+    const valorNumerico = parseVal(editValue);
     savingRef.current = true;
     try {
       if (esIntensificacion(campo)) {
         const cuatri: CuatriInt = campo === "intensificacion1" ? 1 : 2;
-        await saveIntensificacion(materiaId, anioLectivo, cuatri, alumnoId, parsed);
+        await saveIntensificacion(materiaId, anioLectivo, cuatri, alumnoId, valorNumerico);
       } else {
-        const sendVal = campo === "observaciones" ? editValue : (parsed !== null ? String(parsed) : "");
+        const sendVal = campo === "observaciones" ? editValue : (valorNumerico !== null ? String(valorNumerico) : "");
         await batchUpdateAlumno(alumnoId, { [campo]: sendVal || null });
       }
       mostrarMsg("✓ Guardado");
