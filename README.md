@@ -38,6 +38,18 @@ RPCs que debe existir en Supabase:
 
 El backup JSON exporta e importa las 9 tablas, incluidas agenda y asistencias. Una restauración fallida no deja datos parciales.
 
+## Columnas de notas
+
+En la pestaña **Alumnos**, el botón **Columnas de notas** (o el engranaje en los encabezados de cuatrimestre) abre un panel para cada materia y año lectivo:
+
+- Permite **renombrar** cada columna haciendo clic en su encabezado o en el panel.
+- Permite **quitar** columnas; al hacerlo se borran las notas de ese campo para esa materia/año (se pide confirmación).
+- Permite **agregar** columnas usando los campos libres. Hay 6 campos de notas en total (`nota1`…`nota6`) y se pueden distribuir entre los dos cuatrimestres: uno puede tener hasta 6 y el otro 0. Para pasar un campo de un cuatrimestre a otro, primero quitá la columna donde está (esto borra sus notas) y después agregá la columna libre en el otro.
+
+La configuración se guarda en `settings` (clave `notasConfig_<materiaId>_<anioLectivo>`), por lo que viaja en el backup.
+
+La columna **Apellido y Nombre** se autoajusta al contenido más largo (entre 180 y 340 px) en **Alumnos** y **Asistencias**, y se mantiene fija al desplazarse horizontalmente.
+
 ## Año lectivo
 
 El selector ofrece el año anterior, el actual y los tres siguientes. El default histórico de la base es `2025`; si hay datos con ese año, se pueden ver eligiéndolo en el selector.
