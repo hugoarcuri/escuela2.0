@@ -258,7 +258,7 @@ export async function clearNotaColumn(
 ): Promise<number> {
   if (esIdNota(campo)) return clearNotaColumna(materiaId, anioLectivo, cuatri, campo);
   const { data, error } = await supabase.from("alumnos")
-    .select(`id, ${campo}`)
+    .select("*")
     .eq("materiaId", materiaId)
     .eq("anioLectivo", anioLectivo);
   if (error) throw error;
