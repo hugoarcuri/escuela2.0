@@ -81,6 +81,15 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
     return () => { cancelled = true; };
   }, []);
 
+  // La fuente Inter llega después del primer render; recalculamos cuando está lista.
+  const [fontReady, setFontReady] = useState(0);
+  useEffect(() => {
+    if (!document.fonts?.ready) return;
+    let cancelled = false;
+    void document.fonts.ready.then(() => { if (!cancelled) setFontReady(n => n + 1); });
+    return () => { cancelled = true; };
+  }, []);
+
   const filtered = alumnos.filter(a => {
     if (filtro === "TEA") return a.informe1 === "TEA" || a.informe2 === "TEA";
     if (filtro === "TEP") return a.informe1 === "TEP" || a.informe2 === "TEP";
@@ -92,7 +101,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
   const promedioCol = (campo: CampoNota): number | null => promedioDe(filtered.map(a => a[campo]));
   const promedioGeneral = promedioDe(filtered.map(a => a.notaFinal));
   const camposOrden: CampoEditable[] = [...config.campos1, "intensificacion1", "observaciones", ...config.campos2, "intensificacion2"];
-  const nameWidth = useMemo(() => anchoNombre(sortedSafe(alumnos)), [alumnos]);
+  const nameWidth = useMemo(() => anchoNombre(sortedSafe(alumnos)), [alumnos, fontReady]);
 
   const mostrarMsg = useCallback((msg: string) => {
     setSavedMsg(msg);
@@ -303,7 +312,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
             {sorted.map((a, idx) => {
               const isEditing = (campo: CampoEditable) => editing?.alumnoId === a.id && editing?.campo === campo;
               const stickyStyle: React.CSSProperties = {
-                position: "sticky", left: 36, zIndex: 2,
+                position: "sticky", left: 28, zIndex: 2,
                 width: nameWidth, minWidth: nameWidth, maxWidth: nameWidth,
                 backgroundColor: "var(--bg-card)",
                 borderBottom: "1px solid var(--border-color)",
@@ -313,7 +322,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                 whiteSpace: "nowrap",
                 overflow: "hidden",
                 textOverflow: "ellipsis",
-                padding: "6px 4px",
+                padding: "4px 2px",
               };
               const stickyCheckStyle: React.CSSProperties = {
                 position: "sticky", left: 0, zIndex: 2,
@@ -321,7 +330,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                 borderBottom: "1px solid var(--border-color)",
                 borderRight: "1px solid var(--border-color)",
                 color: "var(--text-primary)",
-                padding: "6px 4px",
+                padding: "4px 2px",
               };
 
               function renderNotaCell(campo: CampoNumerico, titulo: string, thickLeft?: boolean, intensificacion = false) {

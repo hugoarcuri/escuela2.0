@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import type { Alumno, Asistencia } from "../types";
 import { anchoNombre } from "../lib/notasConfig";
 import { getAsistenciasDelMes, getAsistenciasDelAnio, saveAsistenciasBatch } from "../api";
@@ -67,7 +67,14 @@ export default function Asistencias({ alumnos, materiaId, dia }: Props) {
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; alumnoId: number; fecha: string } | null>(null);
   const [detailModal, setDetailModal] = useState<{ alumnoId: number; fecha: string } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const nameWidth = anchoNombre(alumnos);
+  const [fontReady, setFontReady] = useState(0);
+  useEffect(() => {
+    if (!document.fonts?.ready) return;
+    let cancelled = false;
+    void document.fonts.ready.then(() => { if (!cancelled) setFontReady(n => n + 1); });
+    return () => { cancelled = true; };
+  }, []);
+  const nameWidth = useMemo(() => anchoNombre(alumnos), [alumnos, fontReady]);
 
   const CUATRIMESTRE_MESES: Record<1 | 2, number[]> = { 1: [3, 4, 5, 6, 7], 2: [8, 9, 10, 11, 12] };
   const CUATRIMESTRE_LABELS: Record<1 | 2, string> = { 1: "1er Cuatrimestre (Mar-Jul)", 2: "2do Cuatrimestre (Ago-Dic)" };

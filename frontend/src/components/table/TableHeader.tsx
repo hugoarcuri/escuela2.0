@@ -47,29 +47,29 @@ export default function TableHeader({
     label: labelDe(config, campo),
     tooltip: labelDe(config, campo),
     campo,
-    minW: 44,
+    minW: 40,
     thickLeft: segundo && i === 0,
   }));
   const naCol = (cuatri: 1 | 2): ColDef => ({
-    key: `N.A ${cuatri}`, label: "N.A", tooltip: TOOLTIPS[`N.A ${cuatri}`], minW: 44,
+    key: `N.A ${cuatri}`, label: "N.A", tooltip: TOOLTIPS[`N.A ${cuatri}`], minW: 40,
   });
 
   const cols: ColDef[] = [
-    { key: "", label: "", tooltip: "", minW: 32 },
+    { key: "", label: "", tooltip: "", minW: 28 },
     { key: "Apellido y Nombre", label: "Apellido y Nombre", tooltip: "Apellido y Nombre del alumno", minW: nameWidth },
     ...notaCols(config.campos1, false),
     ...(mostrarNA ? [naCol(1)] : []),
-    { key: "Inf 1", label: "Inf", tooltip: TOOLTIPS["Inf 1"], minW: 38 },
-    { key: "Int. 1", label: "Int.", tooltip: TOOLTIPS["Int. 1"], minW: 34 },
-    { key: "1°C", label: "1°C", tooltip: TOOLTIPS["1°C"], minW: 40 },
+    { key: "Inf 1", label: "Inf", tooltip: TOOLTIPS["Inf 1"], minW: 34 },
+    { key: "Int. 1", label: "Int.", tooltip: TOOLTIPS["Int. 1"], minW: 30 },
+    { key: "1°C", label: "1°C", tooltip: TOOLTIPS["1°C"], minW: 36 },
     ...notaCols(config.campos2, true),
     ...(mostrarNA ? [naCol(2)] : []),
-    { key: "Inf 2", label: "Inf", tooltip: TOOLTIPS["Inf 2"], minW: 38 },
-    { key: "Int. 2", label: "Int.", tooltip: TOOLTIPS["Int. 2"], minW: 34 },
-    { key: "2°C", label: "2°C", tooltip: TOOLTIPS["2°C"], minW: 40 },
-    { key: "N Final", label: "Final", tooltip: TOOLTIPS["N Final"], minW: 46 },
-    { key: "Sit.", label: "Sit.", tooltip: TOOLTIPS["Sit."], minW: 62 },
-    { key: "Obs.", label: "Obs.", tooltip: TOOLTIPS["Obs."], minW: 76 },
+    { key: "Inf 2", label: "Inf", tooltip: TOOLTIPS["Inf 2"], minW: 34 },
+    { key: "Int. 2", label: "Int.", tooltip: TOOLTIPS["Int. 2"], minW: 30 },
+    { key: "2°C", label: "2°C", tooltip: TOOLTIPS["2°C"], minW: 36 },
+    { key: "N Final", label: "Final", tooltip: TOOLTIPS["N Final"], minW: 42 },
+    { key: "Sit.", label: "Sit.", tooltip: TOOLTIPS["Sit."], minW: 50 },
+    { key: "Obs.", label: "Obs.", tooltip: TOOLTIPS["Obs."], minW: 60 },
   ];
 
   const thBase: React.CSSProperties = {
@@ -95,7 +95,7 @@ export default function TableHeader({
   };
   const thGroupLast: React.CSSProperties = { ...thGroup, borderRight: "none" };
   const thName: React.CSSProperties = {
-    ...thBase, position: "sticky", left: 32, zIndex: 15, textAlign: "left", paddingLeft: 6,
+    ...thBase, position: "sticky", left: 28, zIndex: 15, textAlign: "left", paddingLeft: 4,
     width: nameWidth, minWidth: nameWidth, maxWidth: nameWidth, overflow: "hidden", textOverflow: "ellipsis",
   };
   const thCheck: React.CSSProperties = { ...thBase, position: "sticky", left: 0, zIndex: 15 };
