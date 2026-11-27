@@ -247,13 +247,13 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
   config.campos1.forEach(c => footer.push(celdaPromedio(c, promedioCol(c))));
   if (mostrarNA) footer.push(celdaPromedio("na1", promedioDe(filtered.map(a => a.notaAsistencia1))));
   footer.push(<td key="inf1" className="px-1.5 py-1" style={footStyle}></td>);
-  footer.push(<td key="int1" className="px-1.5 py-1" style={footStyle} title="Intensificación 1°C"></td>);
   footer.push(celdaPromedio("1c", promedioDe(filtered.map(a => a.nota1C))));
+  footer.push(<td key="int1" className="px-1.5 py-1" style={footStyle} title="Intensificación 1°C"></td>);
   config.campos2.forEach((c, i) => footer.push(celdaPromedio(c, promedioCol(c), i === 0 ? { borderLeft: "3px solid var(--accent)" } : undefined)));
   if (mostrarNA) footer.push(celdaPromedio("na2", promedioDe(filtered.map(a => a.notaAsistencia2))));
   footer.push(<td key="inf2" className="px-1.5 py-1" style={footStyle}></td>);
-  footer.push(<td key="int2" className="px-1.5 py-1" style={footStyle} title="Intensificación 2°C"></td>);
   footer.push(celdaPromedio("2c", promedioDe(filtered.map(a => a.nota2C))));
+  footer.push(<td key="int2" className="px-1.5 py-1" style={footStyle} title="Intensificación 2°C"></td>);
   footer.push(celdaPromedio("final", promedioGeneral));
   footer.push(<td key="sit" className="px-1.5 py-1" style={footStyle}></td>);
   footer.push(<td key="obs" className="px-1.5 py-1" style={{ ...footStyle, borderRight: "none" }}></td>);
@@ -402,8 +402,8 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                       {a.intensificacion1 !== null && a.intensificacion1 >= 4 && a.nota1C !== null && a.nota1C < 7 && <sup className="ml-0.5 text-[9px]">*</sup>}
                     </span>}
                   </td>
-                  {renderNotaCell("intensificacion1", "Intensificación 1°C")}
                   <td className="text-center font-bold" style={{ ...cs, color: a.nota1C !== null ? (a.nota1C >= 7 ? "#2563eb" : "var(--success)") : undefined }}>{a.nota1C ?? ""}</td>
+                  {renderNotaCell("intensificacion1", "Intensificación 1°C")}
                   {config.campos2.map((c, i) => renderNotaCell(c, labelDe(config, c), i === 0))}
                   {mostrarNA && <td className="text-center"
                     style={{ ...cs, color: a.notaAsistencia2 !== null ? colorNota(a.notaAsistencia2) : undefined, fontWeight: 600 }}
@@ -418,8 +418,8 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                       {a.intensificacion2 !== null && a.intensificacion2 >= 4 && a.nota2C !== null && a.nota2C < 7 && <sup className="ml-0.5 text-[9px]">*</sup>}
                     </span>}
                   </td>
-                  {renderNotaCell("intensificacion2", "Intensificación 2°C")}
                   <td className="text-center font-bold" style={{ ...cs, color: a.nota2C !== null ? (a.nota2C >= 7 ? "#2563eb" : "var(--success)") : undefined }}>{a.nota2C ?? ""}</td>
+                  {renderNotaCell("intensificacion2", "Intensificación 2°C")}
                   <td className="text-center font-bold" style={{
                     ...cs,
                     color: a.notaFinal !== null ? (a.notaFinal >= 7 ? "#2563eb" : a.notaFinal >= 4 ? "var(--success)" : "var(--danger)") : undefined,
