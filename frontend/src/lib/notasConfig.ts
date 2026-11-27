@@ -64,8 +64,10 @@ export function labelDe(config: NotasConfig, campo: CampoNota): string {
   return config.labels[campo] || LABELS_DEFAULT[campo];
 }
 
-export function siguienteCampo(activos: CampoNota[], base: CampoNota[]): CampoNota | null {
-  return base.find(c => !activos.includes(c)) ?? null;
+/** Primer campo libre: ni activo en este cuatrimestre ni usado en el otro. */
+export function siguienteCampo(activos: CampoNota[], excluidos: CampoNota[] = []): CampoNota | null {
+  const usados = new Set<CampoNota>([...activos, ...excluidos]);
+  return TODOS_CAMPOS.find(c => !usados.has(c)) ?? null;
 }
 
 /** Ancho sugerido para la columna de nombre, según el contenido visible. */

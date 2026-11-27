@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { clearNotaColumn, saveNotasConfig } from "../api";
 import {
-  CAMPOS_1C, CAMPOS_2C, LABELS_DEFAULT, defaultNotasConfig,
+  CAMPOS_1C, CAMPOS_2C, LABELS_DEFAULT, TODOS_CAMPOS, defaultNotasConfig,
   labelDe, siguienteCampo,
 } from "../lib/notasConfig";
 import type { CampoNota, NotasConfig } from "../lib/notasConfig";
@@ -40,11 +40,14 @@ export default function NotasColumnsModal({ materiaId, anioLectivo, config, onCh
 
   async function agregar(base: CampoNota[]) {
     if (saving) return;
-    const campo = siguienteCampo(base === CAMPOS_1C ? draft.campos1 : draft.campos2, base);
+    const primero = base === CAMPOS_1C;
+    const activos = primero ? draft.campos1 : draft.campos2;
+    const otros = primero ? draft.campos2 : draft.campos1;
+    const campo = siguienteCampo(activos, otros);
     if (!campo) return;
-    const next = base === CAMPOS_1C
-      ? { ...draft, campos1: [...draft.campos1, campo] }
-      : { ...draft, campos2: [...draft.campos2, campo] };
+    const next = primero
+      ? { ...draft, campos1: [...activos, campo] }
+      : { ...draft, campos2: [...activos, campo] };
     await apply(next, "✓ Columna agregada");
   }
 
@@ -85,8 +88,8 @@ export default function NotasColumnsModal({ materiaId, anioLectivo, config, onCh
       <div className="mb-4">
         <div className="flex items-center justify-between mb-2">
           <h3 className="text-sm font-semibold" style={{ color }}>{titulo}</h3>
-          <button onClick={() => void agregar(base)} disabled={saving || activos.length >= base.length}
-            className="btn btn-ghost btn-xs" title="Agregar columna de nota">
+          <button onClick={() => void agregar(base)} disabled={saving || activos.length + (base === CAMPOS_1C ? draft.campos2 : draft.campos1).length >= TODOS_CAMPOS.length}
+            className="btn btn-ghost btn-xs" title="Agregar columna de nota (se usa un campo libre)">
             + Agregar columna
           </button>
         </div>
@@ -107,7 +110,7 @@ export default function NotasColumnsModal({ materiaId, anioLectivo, config, onCh
           ))}
         </div>
         <p className="text-[10px] mt-1" style={{ color: "var(--text-secondary)" }}>
-          {activos.length} de {base.length} columnas disponibles
+          {activos.length} columnas activas · {TODOS_CAMPOS.length - activos.length - (base === CAMPOS_1C ? draft.campos2 : draft.campos1).length} campos libres
         </p>
       </div>
     );
@@ -120,7 +123,7 @@ export default function NotasColumnsModal({ materiaId, anioLectivo, config, onCh
         onClick={e => e.stopPropagation()}>
         <h2 className="text-lg font-semibold mb-1">Columnas de notas</h2>
         <p className="text-xs mb-4" style={{ color: "var(--text-secondary)" }}>
-          materia {materiaId} · año {anioLectivo}. Los cambios aplican a esta materia y año lectivo.
+          materia {materiaId} · año {anioLectivo}. Hay 6 campos de notas en total y podés distribuirlos entre los dos cuatrimestres. Los cambios aplican solo a esta materia y año.
         </p>
         {seccion("1er Cuatrimestre", CAMPOS_1C, draft.campos1, "#2563eb")}
         {seccion("2do Cuatrimestre", CAMPOS_2C, draft.campos2, "#d97706")}
