@@ -20,26 +20,34 @@ export default function FormPage() {
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [linkState, setLinkState] = useState<{ token: string; value: FormLink | null }>();
+  const [linkState, setLinkState] = useState<{ token: string; value: FormLink | null; error: string }>();
 
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
     void getFormLink(token)
       .then(value => {
-        if (!cancelled) setLinkState({ token, value });
+        if (cancelled) return;
+        setLinkState({
+          token,
+          value,
+          error: value ? "" : "El enlace es inválido o expiró.",
+        });
       })
-      .catch(() => {
-        if (!cancelled) setLinkState({ token, value: null });
+      .catch((e: unknown) => {
+        if (cancelled) return;
+        setLinkState({
+          token,
+          value: null,
+          error: `No se pudo verificar el enlace. ${getErrorMessage(e)}`,
+        });
       });
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, [token]);
 
-  const currentLink = !token ? null : linkState?.token === token ? linkState.value : undefined;
+  const currentLink = !token ? null : linkState?.token === token ? linkState : undefined;
   const checking = currentLink === undefined;
-  const valid = currentLink !== null;
+  const valid = currentLink !== null && currentLink.value !== null;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -64,8 +72,8 @@ export default function FormPage() {
   if (!valid) return (
     <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#f3f4f6", padding: 20 }}>
       <div style={{ background: "white", borderRadius: 16, boxShadow: "0 4px 24px rgba(0,0,0,.1)", padding: 40, maxWidth: 420, width: "100%", textAlign: "center" }}>
-        <h1 style={{ fontSize: 22, color: "#1f2937", marginBottom: 8 }}>Formulario no encontrado</h1>
-        <p style={{ fontSize: 14, color: "#6b7280" }}>El enlace es inválido o expiró.</p>
+        <h1 style={{ fontSize: 22, color: "#1f2937", marginBottom: 8 }}>Formulario no disponible</h1>
+        <p style={{ fontSize: 14, color: "#6b7280" }}>{currentLink?.error || "El enlace es inválido o expiró."}</p>
       </div>
     </div>
   );

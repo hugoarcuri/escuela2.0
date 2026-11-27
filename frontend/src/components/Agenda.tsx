@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import type { AgendaItem } from "../types";
 import { getAgenda, saveAgendaItem, updateAgendaItem, deleteAgendaItem, toggleAgendaDone } from "../api";
+import { fechaISO, hoyISO } from "../lib/fechas";
+import { useConfirm } from "./Modals";
 import {
   VIEW_OPTIONS, type ViewType, DISPLAY_TIPOS, PRIORIDADES,
   decodeMeta, encodeMeta, formatDate, formatWeekday
@@ -31,6 +33,7 @@ const VIEW_MAP: Record<ViewType, React.FC<{
 
 export default function Agenda({ materiaId }: Props) {
   const [items, setItems] = useState<AgendaItem[]>([]);
+  const { confirm, modal: confirmModal } = useConfirm();
   const [view, setView] = useState<ViewType>(getSavedView);
   const [formOpen, setFormOpen] = useState(false);
   const [toast, setToast] = useState("");
@@ -38,7 +41,7 @@ export default function Agenda({ materiaId }: Props) {
   const [editId, setEditId] = useState<number | null>(null);
   const [titulo, setTitulo] = useState("");
   const [descripcion, setDescripcion] = useState("");
-  const [fecha, setFecha] = useState(new Date().toISOString().slice(0, 10));
+  const [fecha, setFecha] = useState(hoyISO());
   const [tipo, setTipo] = useState("evaluacion");
   const [prioridad, setPrioridad] = useState("media");
   const [filtroTipo, setFiltroTipo] = useState("");
@@ -68,7 +71,7 @@ export default function Agenda({ materiaId }: Props) {
 
   const filteredItems = useMemo(() => {
     return items.filter(item => {
-      if (filtroTipo && item.tipo !== filtroTipo) return false;
+      if (filtroTipo && item.tipo !== filtroTipo && decodeMeta(item).displayTipoKey !== filtroTipo) return false;
       if (filtroEstado === "pendiente" && item.done) return false;
       if (filtroEstado === "completado" && !item.done) return false;
       if (filtroMes && item.fecha.slice(0, 7) !== filtroMes) return false;
@@ -82,8 +85,8 @@ export default function Agenda({ materiaId }: Props) {
 
   const upcomingItems = useMemo(() => {
     const end = new Date(today); end.setDate(end.getDate() + 7);
-    const endStr = end.toISOString().slice(0, 10);
-    const todayStr = today.toISOString().slice(0, 10);
+    const endStr = fechaISO(end);
+    const todayStr = hoyISO();
     return items
       .filter(item => !item.done && item.fecha >= todayStr && item.fecha <= endStr)
       .sort((a, b) => a.fecha.localeCompare(b.fecha));
@@ -100,24 +103,24 @@ export default function Agenda({ materiaId }: Props) {
     const monthItems = items.filter(i => i.fecha.slice(0, 7) === currentMonth);
     const pending = monthItems.filter(i => !i.done).length;
     const completed = monthItems.filter(i => i.done).length;
-    const overdue = items.filter(i => !i.done && i.fecha < today.toISOString().slice(0, 10)).length;
+    const overdue = items.filter(i => !i.done && i.fecha < hoyISO()).length;
     return { total: monthItems.length, pending, completed, overdue };
   }, [items, today]);
 
   function openForm(item?: AgendaItem) {
     if (item) {
-      const { description, priority } = decodeMeta(item);
+      const { description, priority, displayTipoKey } = decodeMeta(item);
       setEditId(item.id);
       setTitulo(item.titulo);
       setDescripcion(description);
       setFecha(item.fecha);
-      setTipo(item.tipo);
+      setTipo(displayTipoKey || item.tipo);
       setPrioridad(priority);
     } else {
       setEditId(null);
       setTitulo("");
       setDescripcion("");
-      setFecha(new Date().toISOString().slice(0, 10));
+      setFecha(hoyISO());
       setTipo("evaluacion");
       setPrioridad("media");
     }
@@ -143,7 +146,7 @@ export default function Agenda({ materiaId }: Props) {
   }
 
   async function handleDelete(id: number, titulo: string) {
-    if (!confirm(`¿Eliminar "${titulo}"?`)) return;
+    if (!await confirm(`¿Eliminar "${titulo}"?`)) return;
     try { await deleteAgendaItem(id); load(); showToast("✓ Eliminado"); } catch {}
   }
 
@@ -152,10 +155,12 @@ export default function Agenda({ materiaId }: Props) {
   }
 
   async function handleDuplicate(item: AgendaItem) {
-    const encodedDesc = encodeMeta(item.descripcion || "", "media", item.tipo);
+    const { description, displayTipoKey } = decodeMeta(item);
+    const encodedDesc = encodeMeta(description, "media", displayTipoKey);
+    const dbTipo = DISPLAY_TIPOS.find(t => t.key === displayTipoKey)?.dbValue || "evaluacion";
     try {
       await saveAgendaItem({
-        materiaId, titulo: item.titulo, descripcion: encodedDesc, fecha: item.fecha, tipo: item.tipo,
+        materiaId, titulo: item.titulo, descripcion: encodedDesc, fecha: item.fecha, tipo: dbTipo,
       });
       load();
       showToast("✓ Duplicado");
@@ -197,7 +202,7 @@ export default function Agenda({ materiaId }: Props) {
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             {upcomingItems.slice(0, 5).map(item => {
-              const tipoInfo = DISPLAY_TIPOS.find(t => t.key === item.tipo);
+              const tipoInfo = DISPLAY_TIPOS.find(t => t.key === decodeMeta(item).displayTipoKey);
               return (
                 <div key={item.id} className="flex items-center gap-1.5 text-xs cursor-pointer" onClick={() => openForm(item)}>
                   <div style={{ width: 3, height: 3, borderRadius: "50%", backgroundColor: tipoInfo?.color || "#888" }} />
@@ -336,6 +341,7 @@ export default function Agenda({ materiaId }: Props) {
           </div>
         )}
       </div>
+      {confirmModal}
     </div>
   );
 }

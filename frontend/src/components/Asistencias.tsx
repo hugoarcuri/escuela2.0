@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import type { Alumno, Asistencia } from "../types";
 import { getAsistenciasDelMes, getAsistenciasDelAnio, saveAsistenciasBatch } from "../api";
 import { supabase } from "../supabase";
+import { aniosLectivos, esEstadoPresente, fechasDeCursada, hoyISO, mesDeFecha } from "../lib/fechas";
 
 interface Feriado { fecha: string; nombre: string; tipo: string; }
 let feriadosCache: Record<string, Feriado[]> = {};
@@ -36,23 +37,6 @@ const ESTADOS = [
 const MESES = ["Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
 const MES_NUM = (i: number) => i + 3;
 
-const DIAS_MAP: Record<string, number> = {
-  "Lunes": 1, "Martes": 2, "Miércoles": 3, "Jueves": 4, "Viernes": 5, "Sábado": 6,
-};
-
-function obtenerFechasDeCursada(anio: number, mes: number, diaSemana: string): string[] {
-  const dayIndex = DIAS_MAP[diaSemana];
-  if (dayIndex === undefined) return [];
-  const fechas: string[] = [];
-  const lastDay = new Date(anio, mes, 0).getDate();
-  for (let d = 1; d <= lastDay; d++) {
-    if (new Date(anio, mes - 1, d).getDay() === dayIndex) {
-      fechas.push(`${anio}-${String(mes).padStart(2, "0")}-${String(d).padStart(2, "0")}`);
-    }
-  }
-  return fechas;
-}
-
 function getEstadoBg(key: string): string {
   switch (key) {
     case "P": return "color-mix(in srgb, var(--success) 12%, transparent)";
@@ -75,7 +59,7 @@ export default function Asistencias({ alumnos, materiaId, dia }: Props) {
   const [cuatrimestre, setCuatrimestre] = useState<1 | 2>(1);
   const [anio, setAnio] = useState(hoy.getFullYear());
   const [mes, setMes] = useState(hoy.getMonth() + 1);
-  const [diaActual, setDiaActual] = useState(hoy.toISOString().slice(0, 10));
+  const [diaActual, setDiaActual] = useState(hoyISO());
   const [asistencias, setAsistencias] = useState<Record<string, string>>({});
   const [feriados, setFeriados] = useState<Feriado[]>([]);
   const [toast, setToast] = useState("");
@@ -92,7 +76,7 @@ export default function Asistencias({ alumnos, materiaId, dia }: Props) {
     toastTimer.current = setTimeout(() => setToast(""), 2000);
   }
 
-  const fechas = obtenerFechasDeCursada(anio, mes, dia);
+  const fechas = dia ? fechasDeCursada(anio, [mes], dia) : [];
   const feriadosMap = new Map(feriados.map(f => [f.fecha, f]));
 
   useEffect(() => { fetchFeriados(anio).then(setFeriados); }, [anio]);
@@ -105,7 +89,7 @@ export default function Asistencias({ alumnos, materiaId, dia }: Props) {
         if (vista === "cuatrimestre") {
           records = await getAsistenciasDelAnio(materiaId, anio);
           records = records.filter(r => {
-            const m = new Date(r.fecha).getMonth() + 1;
+            const m = mesDeFecha(r.fecha);
             return CUATRIMESTRE_MESES[cuatrimestre].includes(m);
           });
         } else if (vista === "anio") records = await getAsistenciasDelAnio(materiaId, anio);
@@ -118,12 +102,12 @@ export default function Asistencias({ alumnos, materiaId, dia }: Props) {
       if (cancelled) return;
       const map: Record<string, string> = {};
       for (const r of records) {
-        if (vista === "dia") map[`${r.alumnoId}`] = r.estado;
+        if (vista === "dia") map[`${r.alumnoId}:${diaActual}`] = r.estado;
         else if (vista === "mes") map[`${r.alumnoId}:${r.fecha}`] = r.estado;
         else {
           const m = r.fecha.slice(5, 7);
           const key = `${r.alumnoId}:${m}`;
-          const isPresente = r.estado === "P" || r.estado === "Lic" || r.estado === "F";
+          const isPresente = esEstadoPresente(r.estado);
           map[key] = String(Number(map[key] || "0") + (isPresente ? 1 : 0));
         }
       }
@@ -144,25 +128,24 @@ export default function Asistencias({ alumnos, materiaId, dia }: Props) {
   }, [vista, cuatrimestre, materiaId, anio, mes, diaActual]);
 
   function toggleEstado(alumnoId: number, fecha: string) {
-    setAsistencias(prev => {
-      const key = `${alumnoId}:${fecha}`;
-      const current = prev[key] || "-";
-      const ciclo = ["P", "A", "T"];
-      const idx = ciclo.indexOf(current);
-      const next = idx === -1 ? "P" : ciclo[(idx + 1) % ciclo.length];
-      autoSave(fecha, alumnoId, next);
-      return { ...prev, [key]: next };
-    });
+    const key = `${alumnoId}:${fecha}`;
+    const current = asistencias[key] || "-";
+    const ciclo = ["-", "P", "A", "T"];
+    const idx = ciclo.indexOf(current);
+    const next = idx === -1 ? "P" : ciclo[(idx + 1) % ciclo.length];
+    setAsistencias(prev => ({ ...prev, [key]: next }));
+    void autoSave(fecha, alumnoId, next);
   }
 
   function marcarTodos(fecha: string, estado: string) {
     setAsistencias(prev => {
       const next = { ...prev };
       for (const a of alumnos) next[`${a.id}:${fecha}`] = estado;
-      saveAsistenciasBatch(alumnos.map(a => ({ alumnoId: a.id, materiaId, fecha, estado })));
-      showToast(`✓ Todos ${estado}`);
       return next;
     });
+    void saveAsistenciasBatch(alumnos.map(a => ({ alumnoId: a.id, materiaId, fecha, estado })))
+      .then(() => showToast(`✓ Todos ${estado}`))
+      .catch(() => showToast("✗ Error al guardar"));
   }
 
   async function limpiarDia(fecha: string) {
@@ -181,19 +164,24 @@ export default function Asistencias({ alumnos, materiaId, dia }: Props) {
 
   async function autoSave(fecha: string, alumnoId: number, estado: string) {
     try {
-      const { error } = await supabase.from("asistencias").upsert(
-        { alumnoId, materiaId, fecha, estado },
-        { onConflict: "alumnoId,materiaId,fecha" }
-      );
+      // "-" vuelve al estado sin registrar: se borra la fila en vez de guardar "-".
+      const { error } = estado === "-"
+        ? await supabase.from("asistencias").delete()
+            .eq("alumnoId", alumnoId).eq("materiaId", materiaId).eq("fecha", fecha)
+        : await supabase.from("asistencias").upsert(
+            { alumnoId, materiaId, fecha, estado },
+            { onConflict: "alumnoId,materiaId,fecha" }
+          );
       if (error) throw error;
       showToast("✓ Guardado");
     } catch { showToast("✗ Error al guardar"); }
   }
 
   const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  function handleCellClick(alumnoId: number, fecha: string) {
-    if (clickTimer.current) {
-      clearTimeout(clickTimer.current);
+  function handleCellClick(e: React.MouseEvent, alumnoId: number, fecha: string) {
+    // e.detail >= 2 en el segundo clic: se cancela el guardado del primero.
+    if (clickTimer.current || e.detail >= 2) {
+      if (clickTimer.current) clearTimeout(clickTimer.current);
       clickTimer.current = null;
       setDetailModal({ alumnoId, fecha });
       return;
@@ -201,7 +189,7 @@ export default function Asistencias({ alumnos, materiaId, dia }: Props) {
     clickTimer.current = setTimeout(() => {
       clickTimer.current = null;
       toggleEstado(alumnoId, fecha);
-    }, 180);
+    }, 250);
   }
 
   function handleContextMenu(e: React.MouseEvent, alumnoId: number, fecha: string) {
@@ -212,11 +200,8 @@ export default function Asistencias({ alumnos, materiaId, dia }: Props) {
   function ctxSetEstado(estado: string) {
     if (!ctxMenu) return;
     const { alumnoId, fecha } = ctxMenu;
-    setAsistencias(prev => {
-      const key = `${alumnoId}:${fecha}`;
-      autoSave(fecha, alumnoId, estado);
-      return { ...prev, [key]: estado };
-    });
+    setAsistencias(prev => ({ ...prev, [`${alumnoId}:${fecha}`]: estado }));
+    void autoSave(fecha, alumnoId, estado);
     setCtxMenu(null);
   }
 
@@ -250,10 +235,10 @@ export default function Asistencias({ alumnos, materiaId, dia }: Props) {
   if (vista === "mes") {
     for (const a of alumnos) {
       for (const fecha of fechas) {
-        if (feriadosMap.has(fecha)) continue;
         const estado = asistencias[`${a.id}:${fecha}`] || "-";
+        if (feriadosMap.has(fecha) || estado === "F") continue;
         summaryClases++;
-        if (estado === "P" || estado === "Lic" || estado === "F" || estado === "Paro") summaryPresentes++;
+        if (esEstadoPresente(estado)) summaryPresentes++;
         if (estado === "A") summaryAusencias++;
         if (estado === "Lic") summaryLicencias++;
         if (estado === "Paro") summaryParos++;
@@ -264,7 +249,7 @@ export default function Asistencias({ alumnos, materiaId, dia }: Props) {
     for (const a of alumnos) {
       const estado = asistencias[`${a.id}`] || "-";
       summaryClases++;
-      if (estado === "P" || estado === "Lic" || estado === "F" || estado === "Paro") summaryPresentes++;
+      if (esEstadoPresente(estado)) summaryPresentes++;
       if (estado === "A") summaryAusencias++;
       if (estado === "Lic") summaryLicencias++;
       if (estado === "Paro") summaryParos++;
@@ -355,7 +340,7 @@ export default function Asistencias({ alumnos, materiaId, dia }: Props) {
             <select value={anio} onChange={e => setAnio(Number(e.target.value))}
               className="rounded-lg border px-2 py-1 text-xs outline-none focus:ring-2 focus:ring-[var(--accent)]"
               style={{ backgroundColor: "var(--bg-card)", color: "var(--text-primary)", borderColor: "var(--border-color)" }}>
-              {[2026, 2027, 2028].map(a => <option key={a} value={a}>{a}</option>)}
+              {aniosLectivos().map(a => <option key={a} value={a}>{a}</option>)}
             </select>
           </>
         )}
@@ -428,7 +413,7 @@ export default function Asistencias({ alumnos, materiaId, dia }: Props) {
                 const feriado = feriadosMap.get(fecha);
                 const d = new Date(fecha + "T12:00:00");
                 const diaNum = d.getDate();
-                const esHoy = fecha === hoy.toISOString().slice(0, 10);
+                const esHoy = fecha === hoyISO();
                 return (
                 <th key={fecha} className="px-1 py-1.5 text-center font-medium uppercase tracking-wider border-b sticky top-0 z-10"
                   style={{ ...thStyle, minWidth: 55, backgroundColor: feriado ? "color-mix(in srgb, #f59e0b 8%, var(--bg-card))" : esHoy ? "color-mix(in srgb, var(--accent) 8%, var(--bg-card))" : "var(--bg-card)" }}>
@@ -487,13 +472,12 @@ export default function Asistencias({ alumnos, materiaId, dia }: Props) {
                   </td>
                   {vista === "dia" && (
                     <td className="px-2 py-1 text-center border-b" style={{ borderColor: "var(--border-color)" }}>
-                      <button onClick={() => handleCellClick(a.id, diaActual)}
-                        onDoubleClick={() => setDetailModal({ alumnoId: a.id, fecha: diaActual })}
+                      <button onClick={e => handleCellClick(e, a.id, diaActual)}
                         onContextMenu={e => handleContextMenu(e, a.id, diaActual)}
                         className="w-8 h-8 md:w-8 md:h-8 rounded-full text-[11px] font-bold border-2 transition-all hover:scale-110"
                         style={(() => {
-                          const estado = asistencias[`${a.id}`] || "-";
-                          const est = ESTADOS.find(e => e.key === estado)!;
+                          const estado = asistencias[`${a.id}:${diaActual}`] || "-";
+                          const est = ESTADOS.find(e => e.key === estado) || ESTADOS[0];
                           return {
                             backgroundColor: "transparent",
                             color: estado === "-" ? "var(--text-secondary)" : est.color,
@@ -501,16 +485,16 @@ export default function Asistencias({ alumnos, materiaId, dia }: Props) {
                             opacity: estado === "-" ? 0.35 : 1,
                           };
                         })()}
-                        title={ESTADOS.find(e => e.key === (asistencias[`${a.id}`] || "-"))?.title}>
-                        {asistencias[`${a.id}`] || "-"}
+                        title={ESTADOS.find(e => e.key === (asistencias[`${a.id}:${diaActual}`] || "-"))?.title}>
+                        {asistencias[`${a.id}:${diaActual}`] || "-"}
                       </button>
                     </td>
                   )}
                   {vista === "mes" && fechas.map(fecha => {
                     const esFeriado = feriadosMap.has(fecha);
                     const estado = asistencias[`${a.id}:${fecha}`] || "-";
-                    const est = ESTADOS.find(e => e.key === estado)!;
-                    if (!esFeriado) { total++; if (estado === "P" || estado === "Lic" || estado === "F" || estado === "Paro") presente++; }
+                    const est = ESTADOS.find(e => e.key === estado) || ESTADOS[0];
+                    if (!esFeriado && estado !== "F") { total++; if (esEstadoPresente(estado)) presente++; }
                     return (
                       <td key={fecha} className="px-1 py-1 text-center border-b" style={{
                         borderColor: "var(--border-color)",
@@ -519,8 +503,7 @@ export default function Asistencias({ alumnos, materiaId, dia }: Props) {
                         {esFeriado ? (
                           <span className="text-xs" style={{ color: "#94a3b8" }}>☕</span>
                         ) : (
-                        <button onClick={() => handleCellClick(a.id, fecha)}
-                          onDoubleClick={() => setDetailModal({ alumnoId: a.id, fecha })}
+                        <button onClick={e => handleCellClick(e, a.id, fecha)}
                           onContextMenu={e => handleContextMenu(e, a.id, fecha)}
                           className="w-7 h-7 md:w-7 md:h-7 rounded-full text-[10px] font-bold border transition-all hover:scale-110"
                           style={{
@@ -625,9 +608,9 @@ export default function Asistencias({ alumnos, materiaId, dia }: Props) {
 
       {detailModal && (() => {
         const al = alumnos.find(a => a.id === detailModal.alumnoId);
-        const key = vista === "dia" ? `${detailModal.alumnoId}` : `${detailModal.alumnoId}:${detailModal.fecha}`;
+        const key = `${detailModal.alumnoId}:${detailModal.fecha}`;
         const estado = asistencias[key] || "-";
-        const est = ESTADOS.find(e => e.key === estado)!;
+        const est = ESTADOS.find(e => e.key === estado) || ESTADOS[0];
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center"
             style={{ backgroundColor: "rgba(0,0,0,0.45)" }}
@@ -645,11 +628,9 @@ export default function Asistencias({ alumnos, materiaId, dia }: Props) {
               <div className="flex gap-1 flex-wrap">
                 {ESTADOS.filter(e => e.key !== "-").map(e => (
                   <button key={e.key} onClick={() => {
-                    setAsistencias(prev => {
-                      const k = vista === "dia" ? `${detailModal.alumnoId}` : `${detailModal.alumnoId}:${detailModal.fecha}`;
-                      autoSave(detailModal.fecha, detailModal.alumnoId, e.key);
-                      return { ...prev, [k]: e.key };
-                    });
+                    const k = `${detailModal.alumnoId}:${detailModal.fecha}`;
+                    setAsistencias(prev => ({ ...prev, [k]: e.key }));
+                    void autoSave(detailModal.fecha, detailModal.alumnoId, e.key);
                     setDetailModal(null);
                   }}
                     style={{ padding: "4px 10px", fontSize: 11, borderRadius: 6, border: `2px solid ${e.color}`, backgroundColor: estado === e.key ? getEstadoBg(e.key) : "transparent", color: e.color, cursor: "pointer", fontWeight: estado === e.key ? 700 : 400 }}>
@@ -665,7 +646,7 @@ export default function Asistencias({ alumnos, materiaId, dia }: Props) {
       <div className="px-2 py-1 mt-1 text-xs rounded-lg" style={{ color: "var(--text-secondary)", backgroundColor: "var(--bg-card)", border: "1px solid var(--border-color)" }}>
         {alumnos.length} alumno{alumnos.length !== 1 ? "s" : ""}
         {vista === "mes" && ` · ${totalClasesMes} clase${totalClasesMes !== 1 ? "s" : ""} en el mes`}
-        {vista === "dia" ? " · Clic: - → P → A → T" : " · Clic: - → P → A → T"} · Lic/F/Paro desde columnas
+        {vista === "dia" ? " · Clic: - → P → A → T → -" : " · Clic: - → P → A → T → -"} · Lic/F/Paro desde columnas
       </div>
     </div>
   );

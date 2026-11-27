@@ -1,5 +1,6 @@
 import type { AgendaViewProps } from "../types";
 import { DISPLAY_TIPOS, PRIORIDADES, decodeMeta, formatDate, formatWeekday } from "../types";
+import { fechaISO } from "../../../lib/fechas";
 
 export default function AgendaListView({ items, onToggleDone, onEdit, onDuplicate, onDelete }: AgendaViewProps) {
   const sorted = [...items].sort((a, b) => a.fecha.localeCompare(b.fecha));
@@ -94,7 +95,7 @@ export default function AgendaListView({ items, onToggleDone, onEdit, onDuplicat
                       <button onClick={() => {
                         const d = new Date(item.fecha + "T12:00:00");
                         d.setDate(d.getDate() + 1);
-                        onDuplicate({ ...item, fecha: d.toISOString().slice(0, 10), titulo: item.titulo + " (copia)" });
+                        onDuplicate({ ...item, fecha: fechaISO(d), titulo: item.titulo + " (copia)" });
                       }}
                         className="p-1.5 md:p-1.5 rounded hover:bg-[var(--hover-bg)] transition-colors touch-target"
                         style={{ color: "var(--text-secondary)" }} title="Duplicar">

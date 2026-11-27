@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { getSettings, saveSettings, deleteAlumno, deleteAllAlumnos, exportBackup, importBackup, importExcel, importList, setNotaFinalMode as setApiNotaMode } from "./api";
+import { getSettings, saveSettings, deleteAllAlumnos, exportBackup, importBackup, importExcel, importList, setNotaFinalMode as setApiNotaMode } from "./api";
 import { useTheme } from "./hooks/useTheme";
 import { useSchoolTheme, getSchoolInfo } from "./hooks/useSchoolTheme";
 import { useSelection } from "./hooks/useSelection";
@@ -18,7 +18,8 @@ import SectionTitle from "./components/ui/SectionTitle";
 import EmptyState from "./components/ui/EmptyState";
 import DropdownActions from "./components/ui/DropdownActions";
 import StatsBar from "./components/table/StatsBar";
-import { useConfirm, usePrompt, useAlert } from "./components/Modals";
+import { useConfirm, useAlert } from "./components/Modals";
+import { aniosLectivos } from "./lib/fechas";
 
 export default function App() {
   const { theme, toggleTheme } = useTheme();
@@ -45,7 +46,6 @@ export default function App() {
   const [importing, setImporting] = useState(false);
 
   const { confirm, modal: confirmModal } = useConfirm();
-  const { prompt, modal: promptModal } = usePrompt();
   const { alert, modal: alertModal } = useAlert();
 
   useEffect(() => {
@@ -92,7 +92,7 @@ export default function App() {
             <label className="text-[10px] md:text-xs font-medium" style={{ color: "var(--text-secondary)" }}>Año:</label>
             <select value={anioLectivo} onChange={e => setAnioLectivo(Number(e.target.value))}
               className="input !w-auto !py-0.5 md:!py-1 !text-xs !min-h-0 md:!min-h-0 !px-2">
-              {[2026, 2027, 2028].map(a => <option key={a} value={a}>{a}</option>)}
+              {aniosLectivos().map(a => <option key={a} value={a}>{a}</option>)}
             </select>
           </div>
           <button onClick={() => setSettingsOpen(true)} className="btn btn-ghost btn-sm !text-xs md:!text-sm !py-1 md:!py-1.5">Ajustes</button>
@@ -153,17 +153,8 @@ export default function App() {
                       <SectionTitle>Alumnos</SectionTitle>
                       <div className="flex items-center gap-1">
                         <button onClick={() => { setEditingAlumno(null); setFormOpen(true); }} className="btn btn-primary btn-sm !text-xs md:!text-sm !px-2 md:!px-3">+ Agregar</button>
-                        <button onClick={async () => {
-                          if (alumnos.length === 0) return;
-                          const id = await prompt("Ingrese el ID del alumno a editar:");
-                          if (id) { const a = alumnos.find(x => x.id === parseInt(id)); if (a) { setEditingAlumno(a); setFormOpen(true); } else await alert("Alumno no encontrado"); }
-                        }} className="btn btn-secondary btn-sm !text-xs md:!text-sm !px-2 md:!px-3" disabled={alumnos.length === 0}>Editar</button>
-                        <button onClick={async () => {
-                          const id = await prompt("Ingrese el ID del alumno a eliminar:");
-                          if (id) { await deleteAlumno(parseInt(id)); loadAlumnos(); }
-                        }} className="btn btn-danger btn-sm !text-xs md:!text-sm !px-2 md:!px-3" disabled={alumnos.length === 0}>Eliminar</button>
                         <DropdownActions label="Herramientas" actions={[
-                          { label: "Eliminar Todos", onClick: async () => { const ok = await confirm("¿Eliminar TODOS los alumnos?"); if (!ok) return; const r = await deleteAllAlumnos(Number(escuelaId), Number(cursoId), Number(materiaId)); await alert(`Se eliminaron ${r.deleted} alumno(s)`); loadAlumnos(); }, variant: "danger" },
+                          { label: "Eliminar Todos", onClick: async () => { const ok = await confirm(`¿Eliminar TODOS los alumnos de ${anioLectivo}?`); if (!ok) return; const r = await deleteAllAlumnos(Number(escuelaId), Number(cursoId), Number(materiaId), anioLectivo); await alert(`Se eliminaron ${r.deleted} alumno(s) de ${anioLectivo}`); loadAlumnos(); }, variant: "danger" },
                           { label: "Importar Excel", onClick: () => setImportModal("excel") },
                           { label: "Pegar Lista", onClick: () => setImportModal("paste") },
                           { label: "Exportar Backup", onClick: exportBackup },
@@ -307,7 +298,6 @@ export default function App() {
       )}
 
       {confirmModal}
-      {promptModal}
       {alertModal}
 
       {/* Bottom nav - mobile only */}

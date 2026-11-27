@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useMemo } from "react";
 import type { Alumno } from "../types";
 import { batchUpdateAlumno, deleteAlumnosBulk } from "../api";
 import TableHeader from "./table/TableHeader";
+import { useConfirm } from "./Modals";
 
 interface Props {
   alumnos: Alumno[];
@@ -40,6 +41,8 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId }: 
   const [savedMsg, setSavedMsg] = useState("");
   const [filtro, setFiltro] = useState<string>("todos");
   const inputRef = useRef<HTMLInputElement>(null);
+  const savingRef = useRef(false);
+  const { confirm, modal: confirmModal } = useConfirm();
 
   const filtered = alumnos.filter(a => {
     if (filtro === "TEA") return a.informe1 === "TEA" || a.informe2 === "TEA";
@@ -69,16 +72,20 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId }: 
   }
 
   async function saveEdit() {
-    if (!editing) return;
+    if (!editing || savingRef.current) return;
     const { alumnoId, campo } = editing;
     const parsed = campo === "observaciones" ? editValue : parseVal(editValue);
     const sendVal = campo === "observaciones" ? editValue : (parsed !== null ? String(parsed) : "");
+    savingRef.current = true;
     try {
       await batchUpdateAlumno(alumnoId, { [campo]: sendVal || null });
       mostrarMsg("✓ Guardado");
       onRefresh();
     } catch { mostrarMsg("✗ Error"); }
-    setEditing(null);
+    finally {
+      savingRef.current = false;
+      setEditing(null);
+    }
   }
 
   function cancelEdit() { setEditing(null); }
@@ -132,11 +139,15 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId }: 
   }
 
   async function deleteSelected() {
-    if (selected.size === 0) return;
-    await deleteAlumnosBulk(Array.from(selected));
-    setSelected(new Set());
-    mostrarMsg(`✓ Eliminados ${selected.size}`);
-    onRefresh();
+    const ids = Array.from(selected);
+    if (!ids.length) return;
+    if (!await confirm(`¿Eliminar ${ids.length} alumno(s) seleccionado(s)?`)) return;
+    try {
+      await deleteAlumnosBulk(ids);
+      setSelected(new Set());
+      mostrarMsg(`✓ Eliminados ${ids.length}`);
+      onRefresh();
+    } catch { mostrarMsg("✗ Error al eliminar"); }
   }
 
   async function toggleRecursante(id: number, val: boolean) {
@@ -157,7 +168,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId }: 
     });
   }, [filtered]);
 
-  if (sorted.length === 0) return <div className="empty-state">No hay alumnos</div>;
+  if (sorted.length === 0) return <><div className="empty-state">No hay alumnos</div>{confirmModal}</>;
 
   const cs: React.CSSProperties = { borderBottom: "1px solid var(--border-color)", borderRight: "1px solid var(--border-color)", color: "var(--text-primary)", padding: "6px 4px", fontSize: "0.75rem" };
   const csLast: React.CSSProperties = { borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)", padding: "6px 4px", fontSize: "0.75rem" };
@@ -384,6 +395,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId }: 
       <div className="px-3 py-1 text-xs border-t shrink-0" style={{ color: "var(--text-secondary)", borderColor: "var(--border-color)" }}>
         {filtered.length} alumno{filtered.length !== 1 ? "s" : ""} · Clic en celda para editar · Enter/Tab siguiente · Esc cancelar
       </div>
+      {confirmModal}
     </div>
   );
 }

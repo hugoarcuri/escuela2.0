@@ -1,6 +1,7 @@
 import { supabase } from "./supabase";
 import type { Escuela, Curso, Materia, Alumno, AlumnoDB, EscuelaFormData, CursoFormData, MateriaFormData, FormLink, Asistencia, AgendaItem } from "./types";
 import { mapAlumno } from "./types";
+import { esEstadoPresente, fechaISO, fechasDeCursada, mesDeFecha } from "./lib/fechas";
 
 /* Escuelas */
 export async function getEscuelas(): Promise<Escuela[]> {
@@ -76,7 +77,6 @@ export async function deleteMateria(id: number): Promise<void> {
 /* Alumnos */
 let _notaFinalMode = "auto";
 export function setNotaFinalMode(m: string) { _notaFinalMode = m; }
-export function getNotaFinalMode() { return _notaFinalMode; }
 
 export async function getAlumnos(params: { escuelaId: number; cursoId: number; materiaId: number; anioLectivo?: number; search?: string; filtro?: string }): Promise<Alumno[]> {
   let q = supabase.from("alumnos").select("*").eq("escuelaId", params.escuelaId).eq("cursoId", params.cursoId).eq("materiaId", params.materiaId);
@@ -112,19 +112,16 @@ export async function deleteAlumnosBulk(ids: number[]): Promise<{ deleted: numbe
   if (error) throw error;
   return { deleted: ids.length };
 }
-export async function deleteAllAlumnos(escuelaId: number, cursoId: number, materiaId: number): Promise<{ deleted: number }> {
-  const { data } = await supabase.from("alumnos").select("id").eq("escuelaId", escuelaId).eq("cursoId", cursoId).eq("materiaId", materiaId);
+export async function deleteAllAlumnos(escuelaId: number, cursoId: number, materiaId: number, anioLectivo: number): Promise<{ deleted: number }> {
+  const { data } = await supabase.from("alumnos").select("id")
+    .eq("escuelaId", escuelaId).eq("cursoId", cursoId).eq("materiaId", materiaId)
+    .eq("anioLectivo", anioLectivo);
   const ids = (data ?? []).map((a: any) => a.id);
   if (ids.length > 0) {
     const { error } = await supabase.from("alumnos").delete().in("id", ids);
     if (error) throw error;
   }
   return { deleted: ids.length };
-}
-export async function getHistorial(alumnoId: number): Promise<any[]> {
-  const { data, error } = await supabase.from("historialCambio").select("*").eq("alumnoId", alumnoId).order("createdAt", { ascending: false });
-  if (error) throw error;
-  return data ?? [];
 }
 
 /* Settings */
@@ -143,58 +140,62 @@ export async function saveSettings(s: Record<string, string>): Promise<void> {
 }
 
 /* Backup */
-export function getBackupUrl(): string { return ""; }
+const BACKUP_TABLES = [
+  "escuelas", "cursos", "materias", "alumnos", "historialCambio",
+  "formLinks", "settings", "agenda", "asistencias",
+] as const;
+
 export async function importBackup(file: File): Promise<void> {
-  const text = await file.text();
-  const json = JSON.parse(text);
-  for (const table of ["escuelas", "cursos", "materias", "alumnos", "historialCambio", "settings", "formLinks"] as const) {
-    if (json[table]?.length) {
-      const { data: existing } = await supabase.from(table).select("id");
-      const ids = (existing ?? []).map((r: any) => r.id);
-      if (ids.length > 0) { const { error } = await supabase.from(table).delete().in("id", ids); if (error) throw error; }
-      const { error: insErr } = await supabase.from(table).insert(json[table]);
-      if (insErr) throw insErr;
-    }
-  }
+  const json = JSON.parse(await file.text());
+  // La RPC valida las 9 tablas y hace borrado + inserción en una sola transacción.
+  const { error } = await supabase.rpc("restore_backup", { p_data: json });
+  if (error) throw error;
 }
 export async function exportBackup(): Promise<void> {
-  const tables = ["escuelas", "cursos", "materias", "alumnos", "historialCambio", "settings", "formLinks"] as const;
-  const data: any = {};
-  for (const table of tables) {
-    const { data: rows } = await supabase.from(table).select("*");
+  const data: Record<string, any> = { version: 1, exportadoAt: new Date().toISOString() };
+  for (const table of BACKUP_TABLES) {
+    const { data: rows, error } = await supabase.from(table).select("*");
+    if (error) throw error;
     data[table] = rows ?? [];
   }
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  a.href = url; a.download = `backup_${new Date().toISOString().slice(0, 10)}.json`;
+  a.href = url; a.download = `backup_${fechaISO(new Date())}.json`;
   a.click();
   URL.revokeObjectURL(url);
 }
 
 /* Form Links */
 export async function generateFormLink(escuelaId: number, cursoId: number, materiaId: number, anioLectivo: number): Promise<FormLink> {
-  const token = Array.from({ length: 24 }, () => Math.random().toString(36)[2]).join("");
+  const bytes = new Uint8Array(18);
+  crypto.getRandomValues(bytes);
+  const token = Array.from(bytes, b => b.toString(36).padStart(2, "0")).join("");
   const { data, error } = await supabase.from("formLinks").insert({ token, escuelaId, cursoId, materiaId, anioLectivo }).select().single();
   if (error) throw error;
   return data;
 }
 export async function getFormLink(token: string): Promise<FormLink | null> {
   const { data, error } = await supabase.from("formLinks").select("*").eq("token", token).single();
-  if (error) return null;
+  if (error) {
+    // PGRST116 = "no rows": link inválido. Cualquier otro error es de red/DB.
+    if (error.code === "PGRST116") return null;
+    throw error;
+  }
   return data;
 }
 export async function submitForm(token: string, apellido: string, nombre: string): Promise<{ duplicado: boolean; message: string }> {
-  const link = await getFormLink(token);
-  if (!link) throw new Error("Formulario no encontrado");
-  const fullName = `${apellido.toUpperCase().trim()}, ${nombre.toUpperCase().trim()}`;
-  const { data: exists, error: existsError } = await supabase.from("alumnos").select("id").eq("apellidoNombre", fullName).eq("escuelaId", link.escuelaId).eq("cursoId", link.cursoId).eq("materiaId", link.materiaId).eq("anioLectivo", link.anioLectivo).limit(1);
-  if (existsError) throw existsError;
-  if (exists && exists.length > 0) return { duplicado: true, message: "Ya estás registrado" };
-  const insertData = { apellidoNombre: fullName, escuelaId: link.escuelaId, cursoId: link.cursoId, materiaId: link.materiaId, anioLectivo: link.anioLectivo };
-  const { error } = await supabase.from("alumnos").insert(insertData);
+  // La RPC valida el token y bloquea duplicados concurrentes en el servidor.
+  const { data, error } = await supabase.rpc("submit_form", {
+    p_token: token,
+    p_apellido: apellido,
+    p_nombre: nombre,
+    p_pc: "",
+  });
   if (error) throw error;
-  return { duplicado: false, message: "Alumno agregado correctamente" };
+  const row: any = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error("Respuesta inválida del servidor");
+  return { duplicado: Boolean(row.duplicado), message: String(row.mensaje) };
 }
 export async function pollFormCount(link: FormLink): Promise<number> {
   const { count, error } = await supabase.from("alumnos").select("id", { count: "exact", head: true }).eq("escuelaId", link.escuelaId).eq("cursoId", link.cursoId).eq("materiaId", link.materiaId).eq("anioLectivo", link.anioLectivo);
@@ -271,7 +272,7 @@ export async function saveAsistenciasBatch(records: { alumnoId: number; materiaI
   if (error) throw error;
 }
 
-export async function getAttendanceGrades(materiaId: number, anio: number): Promise<Map<number, { na1: number | null; na2: number | null }>> {
+export async function getAttendanceGrades(materiaId: number, anio: number, dia?: string): Promise<Map<number, { na1: number | null; na2: number | null }>> {
   const { data, error } = await supabase.from("asistencias")
     .select("alumnoId, fecha, estado")
     .eq("materiaId", materiaId)
@@ -280,30 +281,45 @@ export async function getAttendanceGrades(materiaId: number, anio: number): Prom
   if (error) throw error;
   if (!data || data.length === 0) return new Map();
 
-  const allDates = [...new Set(data.map(a => a.fecha))].sort();
-  const month = (d: string) => new Date(d).getMonth() + 1;
-  const sem1 = allDates.filter(d => month(d) >= 3 && month(d) <= 7);
-  const sem2 = allDates.filter(d => month(d) >= 8 && month(d) <= 12);
-  const isPresent = (e: string) => e === "P" || e === "Lic" || e === "F";
-
-  const byStudent = new Map<number, Set<string>>();
-  const presentSet = new Map<number, Set<string>>();
+  const estados = new Map<string, string>();
+  const alumnos = new Set<number>();
+  const registradas = new Set<string>();
   for (const a of data) {
-    if (!byStudent.has(a.alumnoId)) { byStudent.set(a.alumnoId, new Set()); presentSet.set(a.alumnoId, new Set()); }
-    byStudent.get(a.alumnoId)!.add(a.fecha);
-    if (isPresent(a.estado)) presentSet.get(a.alumnoId)!.add(a.fecha);
+    estados.set(`${a.alumnoId}:${a.fecha}`, a.estado);
+    alumnos.add(a.alumnoId);
+    registradas.add(a.fecha);
   }
 
-  function calcGrade(id: number, dates: string[]): number | null {
-    if (dates.length === 0) return null;
-    const p = presentSet.get(id) || new Set();
-    let count = 0;
-    for (const d of dates) if (p.has(d)) count++;
-    return Math.round((count / dates.length) * 10 * 100) / 100;
+  const registradasEn = (semestre: 1 | 2) => [...registradas].filter(f => {
+    const m = mesDeFecha(f);
+    return semestre === 1 ? m >= 3 && m <= 7 : m >= 8 && m <= 12;
+  });
+  const programadas1 = dia ? fechasDeCursada(anio, [3, 4, 5, 6, 7], dia) : [];
+  const programadas2 = dia ? fechasDeCursada(anio, [8, 9, 10, 11, 12], dia) : [];
+
+  function calcGrade(id: number, programadas: string[], conRegistro: string[]): number | null {
+    // Sin día de cursada configurado se usan como denominador solo las fechas registradas.
+    const fechas = programadas.length ? programadas : conRegistro;
+    if (!fechas.length) return null;
+    if (!fechas.some(f => estados.has(`${id}:${f}`))) return null;
+    let total = 0;
+    let presentes = 0;
+    for (const f of fechas) {
+      const estado = estados.get(`${id}:${f}`) || "";
+      if (estado === "F") continue; // feriado: no cuenta en el denominador
+      total++;
+      if (esEstadoPresente(estado)) presentes++;
+    }
+    if (!total) return null;
+    return Math.round((presentes / total) * 10 * 100) / 100;
   }
 
+  const r1 = registradasEn(1);
+  const r2 = registradasEn(2);
   const result = new Map<number, { na1: number | null; na2: number | null }>();
-  for (const [id] of byStudent) result.set(id, { na1: calcGrade(id, sem1), na2: calcGrade(id, sem2) });
+  for (const id of alumnos) {
+    result.set(id, { na1: calcGrade(id, programadas1, r1), na2: calcGrade(id, programadas2, r2) });
+  }
   return result;
 }
 
@@ -324,7 +340,9 @@ export async function saveAgendaItem(item: { materiaId: number; titulo: string; 
     t: item.tipo,
   });
   if (error) throw error;
-  return data as unknown as AgendaItem;
+  // La RPC devuelve SETOF agenda: Supabase entrega un array.
+  const row: any = Array.isArray(data) ? data[0] : data;
+  return row as AgendaItem;
 }
 
 export async function updateAgendaItem(id: number, item: { titulo?: string; descripcion?: string; fecha?: string; tipo?: "evaluacion" | "entrega" }): Promise<void> {
@@ -347,6 +365,3 @@ export async function toggleAgendaDone(id: number, done: boolean): Promise<void>
   const { error } = await supabase.rpc("toggle_agenda_done", { item_id: id, val: done });
   if (error) throw error;
 }
-
-export function getExportExcelUrl(): string { return ""; }
-export function getExportPdfUrl(): string { return ""; }

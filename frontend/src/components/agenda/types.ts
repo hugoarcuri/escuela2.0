@@ -39,7 +39,7 @@ export function encodeMeta(desc: string, priority?: string, displayTipo?: string
   return meta + desc;
 }
 
-export function decodeMeta(item: AgendaItem): { description: string; priority: string; displayTipo: string } {
+export function decodeMeta(item: AgendaItem): { description: string; priority: string; displayTipo: string; displayTipoKey: string } {
   let raw = item.descripcion || "";
   let priority = "media";
   let displayTipo = "";
@@ -48,7 +48,12 @@ export function decodeMeta(item: AgendaItem): { description: string; priority: s
   const tMatch = raw.match(/^\[T:(\w+)\]/);
   if (tMatch) { displayTipo = tMatch[1]; raw = raw.slice(tMatch[0].length); }
   const tipoInfo = DISPLAY_TIPOS.find(t => t.key === displayTipo);
-  return { description: raw, priority, displayTipo: tipoInfo?.label || getTipoLabel(item.tipo) };
+  return {
+    description: raw,
+    priority,
+    displayTipo: tipoInfo?.label || getTipoLabel(item.tipo),
+    displayTipoKey: tipoInfo?.key || item.tipo,
+  };
 }
 
 export function getTipoInfo(tipo: string) {
