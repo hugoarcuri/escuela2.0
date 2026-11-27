@@ -57,38 +57,59 @@ export function calcNota2C(a: AlumnoDB, campos: CampoNota[] = CAMPOS_2C): number
   const nums = campos.map(c => a[c]).filter((v): v is number => v !== null);
   return nums.length > 0 ? Math.round((nums.reduce((s, v) => s + v, 0) / nums.length) * 100) / 100 : null;
 }
-export function calcNotaFinal(n1c: number | null, n2c: number | null, notaFinalManual: number | null, modoManual: boolean): number | null {
+/** Un cuatrimestre aprueba con promedio >= 7 o, si dio TEP, con Int. >= 4. */
+export function calcAprobadoCuatri(notaC: number | null, int: number | null): boolean {
+  return (notaC !== null && notaC >= 7) || (int !== null && int >= 4);
+}
+/**
+ * Nota final: si se aprobó por intensificación, vale la menor Int. usada.
+ * Si no se intensificó, se mantiene el promedio de ambos cuatrimestres.
+ */
+export function calcNotaFinal(
+  n1c: number | null, n2c: number | null,
+  int1: number | null, int2: number | null,
+  notaFinalManual: number | null, modoManual: boolean,
+): number | null {
   if (modoManual && notaFinalManual !== null) return notaFinalManual;
+  const intensificadas: number[] = [];
+  if (n1c !== null && n1c < 7 && int1 !== null && int1 >= 4) intensificadas.push(int1);
+  if (n2c !== null && n2c < 7 && int2 !== null && int2 >= 4) intensificadas.push(int2);
+  if (intensificadas.length) return Math.min(...intensificadas);
   return calcPromedio([n1c, n2c]);
 }
 export function calcPromedio(vals: (number | null)[]): number | null {
   const nums = vals.filter((v): v is number => v !== null);
   return nums.length > 0 ? Math.round((nums.reduce((s, v) => s + v, 0) / nums.length) * 100) / 100 : null;
 }
-export function calcSituacion(notaFinal: number | null): string {
-  if (notaFinal === null) return "";
-  return notaFinal >= 7 ? "Aprobado" : "Desaprobado";
+export function calcSituacion(aprobado1: boolean, aprobado2: boolean): string {
+  return aprobado1 && aprobado2 ? "Aprobado" : "Desaprobado";
 }
-export function calcInforme(notaC: number | null): string | null {
-  if (notaC === null) return null;
-  return notaC >= 7 ? "TEA" : "TEP";
+export function calcInforme(notaC: number | null, int: number | null = null): string | null {
+  if (calcAprobadoCuatri(notaC, int)) return "TEA";
+  if (notaC === null && (int === null || int < 4)) return null;
+  return "TEP";
 }
-export function mapAlumno(a: AlumnoDB, modoManual: boolean, config: NotasConfig = defaultNotasConfig()): Alumno {
+export function mapAlumno(
+  a: AlumnoDB, modoManual: boolean, config: NotasConfig = defaultNotasConfig(),
+  int1: number | null = null, int2: number | null = null,
+): Alumno {
   const nota1C = calcNota1C(a, config.campos1);
   const nota2C = calcNota2C(a, config.campos2);
-  const notaFinal = calcNotaFinal(nota1C, nota2C, a.notaFinalManual, modoManual);
+  const notaFinal = calcNotaFinal(nota1C, nota2C, int1, int2, a.notaFinalManual, modoManual);
+  const aprobado1 = calcAprobadoCuatri(nota1C, int1);
+  const aprobado2 = calcAprobadoCuatri(nota2C, int2);
   return {
     ...a,
     nota1C,
     nota2C,
     notaFinal,
-    situacionFinal: calcSituacion(notaFinal),
-    informe1: calcInforme(nota1C),
-    informe2: calcInforme(nota2C),
+    situacionFinal: calcSituacion(aprobado1, aprobado2),
+    informe1: calcInforme(nota1C, int1),
+    informe2: calcInforme(nota2C, int2),
     notaAsistencia1: null,
     notaAsistencia2: null,
-    intensificacion1: null,
-    intensificacion2: null,
+    intensificacion1: int1,
+    intensificacion2: int2,
   };
 }
 

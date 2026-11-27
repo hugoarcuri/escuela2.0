@@ -355,7 +355,11 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                     {a.informe1 && <span className="badge" style={{
                       backgroundColor: a.informe1 === "TEA" ? "rgba(59,130,246,0.15)" : a.nota1C !== null && a.nota1C < 4 ? "rgba(239,68,68,0.15)" : "rgba(34,197,94,0.15)",
                       color: a.informe1 === "TEA" ? "#2563eb" : a.nota1C !== null && a.nota1C < 4 ? "var(--danger)" : "var(--success)",
-                    }}>{a.informe1}</span>}
+                    }} title={a.intensificacion1 !== null && a.intensificacion1 >= 4 && a.nota1C !== null && a.nota1C < 7
+                      ? `TEA por intensificación (Int. ${a.intensificacion1})` : undefined}>
+                      {a.informe1}
+                      {a.intensificacion1 !== null && a.intensificacion1 >= 4 && a.nota1C !== null && a.nota1C < 7 && <sup className="ml-0.5 text-[9px]">*</sup>}
+                    </span>}
                   </td>
                   {renderNotaCell("intensificacion1", "Intensificación 1°C")}
                   <td className="text-center font-bold" style={{ ...cs, color: a.nota1C !== null ? (a.nota1C >= 7 ? "#2563eb" : "var(--success)") : undefined }}>{a.nota1C ?? ""}</td>
@@ -367,7 +371,11 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                     {a.informe2 && <span className="badge" style={{
                       backgroundColor: a.informe2 === "TEA" ? "rgba(59,130,246,0.15)" : a.nota2C !== null && a.nota2C < 4 ? "rgba(239,68,68,0.15)" : "rgba(34,197,94,0.15)",
                       color: a.informe2 === "TEA" ? "#2563eb" : a.nota2C !== null && a.nota2C < 4 ? "var(--danger)" : "var(--success)",
-                    }}>{a.informe2}</span>}
+                    }} title={a.intensificacion2 !== null && a.intensificacion2 >= 4 && a.nota2C !== null && a.nota2C < 7
+                      ? `TEA por intensificación (Int. ${a.intensificacion2})` : undefined}>
+                      {a.informe2}
+                      {a.intensificacion2 !== null && a.intensificacion2 >= 4 && a.nota2C !== null && a.nota2C < 7 && <sup className="ml-0.5 text-[9px]">*</sup>}
+                    </span>}
                   </td>
                   {renderNotaCell("intensificacion2", "Intensificación 2°C")}
                   <td className="text-center font-bold" style={{ ...cs, color: a.nota2C !== null ? (a.nota2C >= 7 ? "#2563eb" : "var(--success)") : undefined }}>{a.nota2C ?? ""}</td>

@@ -81,6 +81,8 @@ export async function deleteMateria(id: number): Promise<void> {
 /* Alumnos */
 let _notaFinalMode = "auto";
 let _notasConfig: NotasConfig = defaultNotasConfig();
+let _intensificacion1: Record<number, number> = {};
+let _intensificacion2: Record<number, number> = {};
 export function setNotaFinalMode(m: string) { _notaFinalMode = m; }
 
 export async function getAlumnos(params: { escuelaId: number; cursoId: number; materiaId: number; anioLectivo?: number; search?: string; filtro?: string }): Promise<Alumno[]> {
@@ -90,6 +92,8 @@ export async function getAlumnos(params: { escuelaId: number; cursoId: number; m
   _notasConfig = config;
   const intens1 = parseIntensificaciones(settings[claveIntensificacion(params.materiaId, anio, 1)]);
   const intens2 = parseIntensificaciones(settings[claveIntensificacion(params.materiaId, anio, 2)]);
+  _intensificacion1 = intens1;
+  _intensificacion2 = intens2;
   let q = supabase.from("alumnos").select("*").eq("escuelaId", params.escuelaId).eq("cursoId", params.cursoId).eq("materiaId", params.materiaId);
   if (params.anioLectivo) q = q.eq("anioLectivo", params.anioLectivo);
   if (params.search) q = q.ilike("apellidoNombre", `%${params.search}%`);
@@ -99,26 +103,23 @@ export async function getAlumnos(params: { escuelaId: number; cursoId: number; m
   q = q.order("apellidoNombre");
   const { data, error } = await q;
   if (error) throw error;
-  return (data ?? []).map((a: AlumnoDB) => ({
-    ...mapAlumno(a, _notaFinalMode === "manual", config),
-    intensificacion1: intens1[a.id] ?? null,
-    intensificacion2: intens2[a.id] ?? null,
-  }));
+  return (data ?? []).map((a: AlumnoDB) =>
+    mapAlumno(a, _notaFinalMode === "manual", config, intens1[a.id] ?? null, intens2[a.id] ?? null));
 }
 export async function createAlumno(alumno: Partial<AlumnoDB>): Promise<Alumno> {
   const { data, error } = await supabase.from("alumnos").insert(alumno).select().single();
   if (error) throw error;
-  return mapAlumno(data, _notaFinalMode === "manual", _notasConfig);
+  return mapAlumno(data, _notaFinalMode === "manual", _notasConfig, _intensificacion1[data.id] ?? null, _intensificacion2[data.id] ?? null);
 }
 export async function updateAlumno(id: number, alumno: Partial<AlumnoDB>): Promise<Alumno> {
   const { data, error } = await supabase.from("alumnos").update(alumno).eq("id", id).select().single();
   if (error) throw error;
-  return mapAlumno(data, _notaFinalMode === "manual", _notasConfig);
+  return mapAlumno(data, _notaFinalMode === "manual", _notasConfig, _intensificacion1[data.id] ?? null, _intensificacion2[data.id] ?? null);
 }
 export async function batchUpdateAlumno(id: number, updates: any): Promise<Alumno> {
   const { data, error } = await supabase.from("alumnos").update(updates).eq("id", id).select().single();
   if (error) throw error;
-  return mapAlumno(data, _notaFinalMode === "manual", _notasConfig);
+  return mapAlumno(data, _notaFinalMode === "manual", _notasConfig, _intensificacion1[data.id] ?? null, _intensificacion2[data.id] ?? null);
 }
 export async function deleteAlumno(id: number): Promise<void> {
   const { error } = await supabase.from("alumnos").delete().eq("id", id);
@@ -194,6 +195,8 @@ export async function saveIntensificacion(materiaId: number, anioLectivo: number
   if (valor === null) delete map[alumnoId];
   else map[alumnoId] = valor;
   await saveSettings({ [clave]: serializeIntensificaciones(map) });
+  if (cuatri === 1) _intensificacion1 = map;
+  else _intensificacion2 = map;
 }
 
 /* Backup */

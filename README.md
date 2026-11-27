@@ -38,6 +38,16 @@ RPCs que debe existir en Supabase:
 
 El backup JSON exporta e importa las 9 tablas, incluidas agenda y asistencias. Una restauración fallida no deja datos parciales.
 
+## Criterios de aprobación
+
+Por cuatrimestre se promedian las notas cargadas:
+
+- `Promedio >= 7` → **TEA**.
+- `Promedio < 7` → **TEP**, pero si `Int. >= 4` pasa a **TEA por intensificación** (se marca con `*` en el informe).
+- `Promedio < 7` e `Int. < 4` (o vacía) → sigue en **TEP**.
+
+La **nota final** aprueba si ambos cuatrimestres quedaron aprobados (TEA directo o por intensificación); si cualquiera de los dos quedó en TEP sin intensificación válida, desaprueba. Cuando se aprobó por intensificación, **N Final es la menor de las Int. usadas**; si no se intensificó, N Final es el promedio de ambos cuatrimestres.
+
 ## Columnas de notas
 
 En la pestaña **Alumnos**, el botón **Columnas de notas** (o el engranaje en los encabezados de cuatrimestre) abre un panel para cada materia y año lectivo:
