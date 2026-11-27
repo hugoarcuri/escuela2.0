@@ -1,0 +1,88 @@
+import { useEffect, useState } from "react";
+import { clearNotasAnio, clearNotasCuatri, clearNotaColumn } from "../api";
+import { labelDe } from "../lib/notasConfig";
+import type { CampoNota, NotasConfig } from "../lib/notasConfig";
+import { useConfirm } from "./Modals";
+
+interface Props {
+  materiaId: number;
+  anioLectivo: number;
+  config: NotasConfig;
+  onDone: (msg: string) => void;
+}
+
+export default function BorrarNotasMenu({ materiaId, anioLectivo, config, onDone }: Props) {
+  const [open, setOpen] = useState(false);
+  const campos = [...config.campos1, ...config.campos2];
+  const [campo, setCampo] = useState<CampoNota>(campos[0] ?? "nota1");
+  const { confirm, modal: confirmModal } = useConfirm();
+
+  useEffect(() => {
+    if (campos.length && !campos.includes(campo)) setCampo(campos[0]);
+  }, [config, campo]);
+
+  async function borrar(pregunta: string, accion: () => Promise<unknown>, ok: string) {
+    setOpen(false);
+    if (!await confirm(pregunta)) return;
+    try {
+      await accion();
+      onDone(ok);
+    } catch {
+      onDone("✗ Error al borrar");
+    }
+  }
+
+  const item: React.CSSProperties = {
+    display: "block", width: "100%", textAlign: "left",
+    padding: "7px 8px", borderRadius: 6, fontSize: "0.8125rem",
+    color: "var(--danger)", background: "transparent", border: "none", cursor: "pointer",
+  };
+
+  return (
+    <div className="relative">
+      <button onClick={() => setOpen(v => !v)} className="btn btn-ghost btn-xs" title="Borrar notas">🗑 Borrar notas</button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div className="absolute left-0 top-full mt-1 z-50 w-64 rounded-lg p-2 shadow-lg"
+            style={{ backgroundColor: "var(--bg-card)", border: "1px solid var(--border-color)" }}>
+            {campos.length > 0 ? (
+              <div className="flex gap-1 mb-1">
+                <select value={campo} onChange={e => setCampo(e.target.value as CampoNota)}
+                  className="input !py-1 !text-xs flex-1" title="Columna a borrar">
+                  {campos.map(c => <option key={c} value={c}>{labelDe(config, c)}</option>)}
+                </select>
+                <button onClick={() => void borrar(
+                  `¿Borrar las notas de ${labelDe(config, campo)}?`,
+                  () => clearNotaColumn(materiaId, anioLectivo, campo),
+                  "✓ Columna borrada",
+                )} className="btn btn-danger btn-xs">Borrar</button>
+              </div>
+            ) : (
+              <p className="text-xs mb-1" style={{ color: "var(--text-secondary)" }}>Sin columnas activas</p>
+            )}
+            <button style={item} onMouseOver={e => e.currentTarget.style.background = "var(--hover-bg)"}
+              onMouseOut={e => e.currentTarget.style.background = "transparent"}
+              onClick={() => void borrar("¿Borrar el 1er cuatrimestre? Incluye Int.",
+                () => clearNotasCuatri(materiaId, anioLectivo, config.campos1, 1), "✓ 1er cuatrimestre borrado")}>
+              1er cuatrimestre
+            </button>
+            <button style={item} onMouseOver={e => e.currentTarget.style.background = "var(--hover-bg)"}
+              onMouseOut={e => e.currentTarget.style.background = "transparent"}
+              onClick={() => void borrar("¿Borrar el 2do cuatrimestre? Incluye Int.",
+                () => clearNotasCuatri(materiaId, anioLectivo, config.campos2, 2), "✓ 2do cuatrimestre borrado")}>
+              2do cuatrimestre
+            </button>
+            <button style={{ ...item, fontWeight: 700 }} onMouseOver={e => e.currentTarget.style.background = "var(--hover-bg)"}
+              onMouseOut={e => e.currentTarget.style.background = "transparent"}
+              onClick={() => void borrar("¿Borrar todas las notas del año? Incluye Int.",
+                () => clearNotasAnio(materiaId, anioLectivo, config), "✓ Año borrado")}>
+              Todo el año
+            </button>
+          </div>
+        </>
+      )}
+      {confirmModal}
+    </div>
+  );
+}
