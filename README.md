@@ -45,6 +45,7 @@ Por cuatrimestre se promedian las notas cargadas:
 - `Promedio >= 7` → **TEA**.
 - `Promedio < 7` → **TEP**, pero si cualquiera de las columnas `Int.` del cuatrimestre es `>= 4` pasa a **TEA por intensificación** (se marca con `*` en el informe).
 - `Promedio < 7` y todas las `Int.` `< 4` (o vacías) → sigue en **TEP**.
+- Si no hay notas cargadas pero alguna `Int.` es `>= 4`, también se toma como **TEA por intensificación** y esa `Int.` define la nota final.
 
 La **nota final** aprueba si ambos cuatrimestres quedaron aprobados (TEA directo o por intensificación); si cualquiera de los dos quedó en TEP sin intensificación válida, desaprueba. Cuando se aprobó por intensificación, **N Final es la menor de las Int. que sirvieron** (fija o agregadas); si no se intensificó, N Final es el promedio de ambos cuatrimestres.
 

@@ -92,11 +92,12 @@ export function calcNotaFinal(
   const v1 = valoresInt(int1);
   const v2 = valoresInt(int2);
   const intensificadas: number[] = [];
-  if (n1c !== null && n1c < 7) {
+  // Sin promedio (no cargó notas) también se considera intensificado si hay Int. válida.
+  if (n1c === null || n1c < 7) {
     const m = menorAprobatoria(v1);
     if (m !== null) intensificadas.push(m);
   }
-  if (n2c !== null && n2c < 7) {
+  if (n2c === null || n2c < 7) {
     const m = menorAprobatoria(v2);
     if (m !== null) intensificadas.push(m);
   }
