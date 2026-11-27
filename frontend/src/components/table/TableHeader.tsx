@@ -73,6 +73,15 @@ export default function TableHeader({
   }));
 
   // Orden tipo RITE: notas, N.A, informe, promedio e Int. al final de cada cuatrimestre.
+  // La división azul va al principio del 2° cuatrimestre, igual que en el grupo del encabezado.
+  const notas2Cols = notaCols([...config.campos2, ...config.notas2]);
+  if (notas2Cols.length) notas2Cols[0].thickLeft = true;
+  const na2 = naCol(2);
+  const inf2: ColDef = { key: "Inf 2", label: "Inf", tooltip: TOOLTIPS["Inf 2"], minW: 30 };
+  if (!notas2Cols.length) {
+    if (mostrarNA) na2.thickLeft = true;
+    else inf2.thickLeft = true;
+  }
   const cols: ColDef[] = [
     { key: "", label: "", tooltip: "", minW: 28 },
     { key: "Apellido y Nombre", label: "Apellido y Nombre", tooltip: "Arrastrá el borde para cambiar el ancho", minW: nameWidth },
@@ -82,9 +91,9 @@ export default function TableHeader({
     { key: "1°C", label: "1°C", tooltip: TOOLTIPS["1°C"], minW: 38 },
     { key: "Int. 1", label: "Int.", tooltip: TOOLTIPS["Int. 1"], minW: 28 },
     ...intCols(config.ints1, 1),
-    ...notaCols([...config.campos2, ...config.notas2]),
-    ...(mostrarNA ? [naCol(2)] : []),
-    { key: "Inf 2", label: "Inf", tooltip: TOOLTIPS["Inf 2"], minW: 30, thickLeft: true },
+    ...notas2Cols,
+    ...(mostrarNA ? [na2] : []),
+    inf2,
     { key: "2°C", label: "2°C", tooltip: TOOLTIPS["2°C"], minW: 38 },
     { key: "Int. 2", label: "Int.", tooltip: TOOLTIPS["Int. 2"], minW: 28 },
     ...intCols(config.ints2, 2),

@@ -301,10 +301,14 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
     <td key={`int1:${id}`} className="px-1.5 py-1" style={footStyle}
       title={`Intensificación 1°C · ${labelDe(config, id)}`}></td>,
   ));
-  config.campos2.forEach(c => footer.push(celdaPromedio(c, promedioCol(c))));
-  config.notas2.forEach(id => footer.push(celdaPromedio(`nota2:${id}`, promedioCol(`nota2:${id}`))));
-  if (mostrarNA) footer.push(celdaPromedio("na2", promedioDe(filtered.map(a => a.notaAsistencia2))));
-  footer.push(<td key="inf2" className="px-1.5 py-1" style={{ ...footStyle, borderLeft: "3px solid var(--accent)" }}></td>);
+  const divisor2: React.CSSProperties = { borderLeft: "3px solid var(--accent)" };
+  const notas2Footer: { key: string; valor: number | null }[] = [
+    ...config.campos2.map(c => ({ key: c, valor: promedioCol(c) })),
+    ...config.notas2.map(id => ({ key: `nota2:${id}`, valor: promedioCol(`nota2:${id}`) })),
+  ];
+  notas2Footer.forEach((n, i) => footer.push(celdaPromedio(n.key, n.valor, i === 0 ? divisor2 : undefined)));
+  if (mostrarNA) footer.push(celdaPromedio("na2", promedioDe(filtered.map(a => a.notaAsistencia2)), notas2Footer.length ? undefined : divisor2));
+  footer.push(<td key="inf2" className="px-1.5 py-1" style={{ ...footStyle, ...(notas2Footer.length || mostrarNA ? {} : divisor2) }}></td>);
   footer.push(celdaPromedio("2c", promedioDe(filtered.map(a => a.nota2C))));
   footer.push(<td key="int2" className="px-1.5 py-1" style={footStyle} title="Intensificación 2°C"></td>);
   config.ints2.forEach(id => footer.push(
@@ -401,6 +405,13 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                 padding: "4px 2px",
               };
 
+              const notas2: { campo: CampoEditable; label: string }[] = [
+                ...config.campos2.map(c => ({ campo: c as CampoEditable, label: labelDe(config, c) })),
+                ...config.notas2.map(id => ({ campo: `nota2:${id}` as CampoNotaConfig, label: labelDe(config, id) })),
+              ];
+              const divisorEnNota2 = notas2.length > 0;
+              const divisorEnNA2 = !divisorEnNota2 && mostrarNA;
+
               function renderNotaCell(campo: CampoEditable, titulo: string, thickLeft?: boolean, intensificacion = false) {
                 const val = numeroEditable(a, campo);
                 const thickBorder = thickLeft ? { borderLeft: "3px solid var(--accent)" } : {};
@@ -475,12 +486,11 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                   {renderNotaCell("intensificacion1", "Intensificación 1°C", false, true)}
                   {config.ints1.map(id => renderNotaCell(`int1:${id}` as CampoIntConfig,
                     `Intensificación 1°C · ${labelDe(config, id)}`, false, true))}
-                  {config.campos2.map(c => renderNotaCell(c, labelDe(config, c)))}
-                  {config.notas2.map(id => renderNotaCell(`nota2:${id}` as CampoNotaConfig, labelDe(config, id)))}
+                  {notas2.map((c, i) => renderNotaCell(c.campo, c.label, divisorEnNota2 && i === 0))}
                   {mostrarNA && <td className="text-center"
-                    style={{ ...cs, color: a.notaAsistencia2 !== null ? colorNota(a.notaAsistencia2) : undefined, fontWeight: 600 }}
+                    style={{ ...cs, ...(divisorEnNA2 ? { borderLeft: "3px solid var(--accent)" } : {}), color: a.notaAsistencia2 !== null ? colorNota(a.notaAsistencia2) : undefined, fontWeight: 600 }}
                     title="Nota de Asistencia 2°C">{a.notaAsistencia2 ?? ""}</td>}
-                  <td className="text-center" style={{ ...cs, borderLeft: "3px solid var(--accent)" }}>
+                  <td className="text-center" style={{ ...cs, ...(!divisorEnNota2 && !divisorEnNA2 ? { borderLeft: "3px solid var(--accent)" } : {}) }}>
                     {a.informe2 && <span className="badge" style={{
                       backgroundColor: a.informe2 === "TEA" ? "rgba(59,130,246,0.15)" : a.nota2C !== null && a.nota2C < 4 ? "rgba(239,68,68,0.15)" : "rgba(34,197,94,0.15)",
                       color: a.informe2 === "TEA" ? "#2563eb" : a.nota2C !== null && a.nota2C < 4 ? "var(--danger)" : "var(--success)",
