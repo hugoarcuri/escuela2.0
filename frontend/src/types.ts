@@ -27,6 +27,8 @@ export interface Alumno extends AlumnoDB {
   situacionFinal: string;
   notaAsistencia1: number | null;
   notaAsistencia2: number | null;
+  intensificacion1: number | null;
+  intensificacion2: number | null;
 }
 export interface AlumnoFormData {
   apellidoNombre: string;
@@ -85,6 +87,8 @@ export function mapAlumno(a: AlumnoDB, modoManual: boolean, config: NotasConfig 
     informe2: calcInforme(nota2C),
     notaAsistencia1: null,
     notaAsistencia2: null,
+    intensificacion1: null,
+    intensificacion2: null,
   };
 }
 

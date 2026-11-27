@@ -48,6 +48,8 @@ En la pestaña **Alumnos**, el botón **Columnas de notas** (o el engranaje en l
 
 La configuración se guarda en `settings` (clave `notasConfig_<materiaId>_<anioLectivo>`), por lo que viaja en el backup.
 
+Cada cuatrimestre tiene además una columna fija **Int.** (Intensificación), editable con un valor 0–10. Es informativa: no entra en los promedios ni en la nota final. Su valor se guarda por alumno/materia/año/cuatrimestre en `settings` (claves `intensificacion1_<materiaId>_<anioLectivo>` e `intensificacion2_<materiaId>_<anioLectivo>`) y también viaja en el backup.
+
 La columna **Apellido y Nombre** se autoajusta al contenido más largo (entre 180 y 340 px) en **Alumnos** y **Asistencias**, y se mantiene fija al desplazarse horizontalmente.
 
 ## Año lectivo

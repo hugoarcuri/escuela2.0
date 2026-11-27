@@ -1,8 +1,9 @@
 import { useState, useRef, useCallback, useMemo, useEffect } from "react";
 import type { Alumno } from "../types";
-import { batchUpdateAlumno, deleteAlumnosBulk, getNotasConfig, saveNotasConfig } from "../api";
+import { batchUpdateAlumno, deleteAlumnosBulk, getNotasConfig, saveIntensificacion, saveNotasConfig } from "../api";
 import { anchoNombre, labelDe, defaultNotasConfig, LABELS_DEFAULT } from "../lib/notasConfig";
 import type { CampoNota, NotasConfig } from "../lib/notasConfig";
+import type { CuatriInt } from "../lib/intensificacion";
 import TableHeader from "./table/TableHeader";
 import NotasColumnsModal from "./NotasColumnsModal";
 import { useConfirm } from "./Modals";
@@ -29,6 +30,18 @@ function bgNota(val: number | null): string {
   return "color-mix(in srgb, var(--danger) 12%, transparent)";
 }
 
+type CampoEditable = CampoNota | "observaciones" | "intensificacion1" | "intensificacion2";
+type CampoNumerico = CampoNota | "intensificacion1" | "intensificacion2";
+
+function esIntensificacion(campo: CampoEditable): campo is "intensificacion1" | "intensificacion2" {
+  return campo === "intensificacion1" || campo === "intensificacion2";
+}
+
+function valorEditable(a: Alumno, campo: CampoEditable): string {
+  if (campo === "observaciones") return a.observaciones || "";
+  return String(a[campo] ?? "");
+}
+
 function parseVal(s: string): number | null {
   const n = parseFloat(s);
   return isNaN(n) ? null : Math.round(n * 100) / 100;
@@ -40,7 +53,7 @@ function promedioDe(vals: (number | null)[]): number | null {
 }
 
 export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, anioLectivo }: Props) {
-  const [editing, setEditing] = useState<{ alumnoId: number; campo: CampoNota | "observaciones" } | null>(null);
+  const [editing, setEditing] = useState<{ alumnoId: number; campo: CampoEditable } | null>(null);
   const [editValue, setEditValue] = useState("");
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [savedMsg, setSavedMsg] = useState("");
@@ -67,7 +80,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
 
   const promedioCol = (campo: CampoNota): number | null => promedioDe(filtered.map(a => a[campo]));
   const promedioGeneral = promedioDe(filtered.map(a => a.notaFinal));
-  const camposOrden: (CampoNota | "observaciones")[] = [...config.campos1, "observaciones", ...config.campos2];
+  const camposOrden: CampoEditable[] = [...config.campos1, "intensificacion1", "observaciones", ...config.campos2, "intensificacion2"];
   const nameWidth = useMemo(() => anchoNombre(sortedSafe(alumnos)), [alumnos]);
 
   const mostrarMsg = useCallback((msg: string) => {
@@ -75,7 +88,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
     setTimeout(() => setSavedMsg(""), 2000);
   }, []);
 
-  function startEdit(alumnoId: number, campo: CampoNota | "observaciones", valorActual: string) {
+  function startEdit(alumnoId: number, campo: CampoEditable, valorActual: string) {
     setEditing({ alumnoId, campo });
     setEditValue(valorActual);
     setTimeout(() => inputRef.current?.focus(), 10);
@@ -85,10 +98,15 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
     if (!editing || savingRef.current) return;
     const { alumnoId, campo } = editing;
     const parsed = campo === "observaciones" ? editValue : parseVal(editValue);
-    const sendVal = campo === "observaciones" ? editValue : (parsed !== null ? String(parsed) : "");
     savingRef.current = true;
     try {
-      await batchUpdateAlumno(alumnoId, { [campo]: sendVal || null });
+      if (esIntensificacion(campo)) {
+        const cuatri: CuatriInt = campo === "intensificacion1" ? 1 : 2;
+        await saveIntensificacion(materiaId, anioLectivo, cuatri, alumnoId, parsed);
+      } else {
+        const sendVal = campo === "observaciones" ? editValue : (parsed !== null ? String(parsed) : "");
+        await batchUpdateAlumno(alumnoId, { [campo]: sendVal || null });
+      }
       mostrarMsg("✓ Guardado");
       onRefresh();
     } catch { mostrarMsg("✗ Error"); }
@@ -100,7 +118,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
 
   function cancelEdit() { setEditing(null); }
 
-  function handleKeyDown(e: React.KeyboardEvent, idx: number, campo: CampoNota | "observaciones") {
+  function handleKeyDown(e: React.KeyboardEvent, idx: number, campo: CampoEditable) {
     if (e.key === "Enter" || e.key === "Tab") {
       e.preventDefault();
       saveEdit();
@@ -111,14 +129,12 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
         const nextCampo = e.key === "Enter" ? camposOrden[0] : camposOrden[ci + 1];
         if (nextIdx < filtered.length && nextCampo) {
           const a = filtered[nextIdx];
-          const val = nextCampo === "observaciones" ? (a.observaciones || "") : String(a[nextCampo] ?? "");
-          startEdit(a.id, nextCampo, val);
+          startEdit(a.id, nextCampo, valorEditable(a, nextCampo));
         }
       } else if (isShift && ci > 0) {
         const a = filtered[idx];
         const prevCampo = camposOrden[ci - 1];
-        const val = prevCampo === "observaciones" ? (a.observaciones || "") : String(a[prevCampo] ?? "");
-        startEdit(a.id, prevCampo, val);
+        startEdit(a.id, prevCampo, valorEditable(a, prevCampo));
       }
     } else if (e.key === "Escape") {
       cancelEdit();
@@ -128,8 +144,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
       const nextIdx = e.key === "ArrowUp" ? Math.max(idx - 1, 0) : Math.min(idx + 1, filtered.length - 1);
       if (nextIdx < filtered.length) {
         const a = filtered[nextIdx];
-        const val = campo === "observaciones" ? (a.observaciones || "") : String(a[campo] ?? "");
-        startEdit(a.id, campo, val);
+        startEdit(a.id, campo, valorEditable(a, campo));
       }
     }
   }
@@ -201,10 +216,12 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
   config.campos1.forEach(c => footer.push(celdaPromedio(c, promedioCol(c))));
   footer.push(celdaPromedio("na1", promedioDe(filtered.map(a => a.notaAsistencia1))));
   footer.push(<td key="inf1" className="px-1.5 py-1" style={footStyle}></td>);
+  footer.push(<td key="int1" className="px-1.5 py-1" style={footStyle} title="Intensificación 1°C"></td>);
   footer.push(celdaPromedio("1c", promedioDe(filtered.map(a => a.nota1C))));
   config.campos2.forEach((c, i) => footer.push(celdaPromedio(c, promedioCol(c), i === 0 ? { borderLeft: "3px solid var(--accent)" } : undefined)));
   footer.push(celdaPromedio("na2", promedioDe(filtered.map(a => a.notaAsistencia2))));
   footer.push(<td key="inf2" className="px-1.5 py-1" style={footStyle}></td>);
+  footer.push(<td key="int2" className="px-1.5 py-1" style={footStyle} title="Intensificación 2°C"></td>);
   footer.push(celdaPromedio("2c", promedioDe(filtered.map(a => a.nota2C))));
   footer.push(celdaPromedio("final", promedioGeneral));
   footer.push(<td key="sit" className="px-1.5 py-1" style={footStyle}></td>);
@@ -240,7 +257,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
       </div>
 
       <div className="scroll-x" style={{ minHeight: 0 }}>
-        <table className="w-full" style={{ borderCollapse: "separate", borderSpacing: 0, fontSize: "0.75rem", minWidth: 900 + config.campos1.length * 30 + config.campos2.length * 30 }}>
+        <table className="w-full" style={{ borderCollapse: "separate", borderSpacing: 0, fontSize: "0.75rem", minWidth: 984 + config.campos1.length * 30 + config.campos2.length * 30 }}>
           <TableHeader
             allSelected={selected.size === sorted.length}
             onToggleAll={toggleAll}
@@ -252,7 +269,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
           />
           <tbody>
             {sorted.map((a, idx) => {
-              const isEditing = (campo: CampoNota | "observaciones") => editing?.alumnoId === a.id && editing?.campo === campo;
+              const isEditing = (campo: CampoEditable) => editing?.alumnoId === a.id && editing?.campo === campo;
               const stickyStyle: React.CSSProperties = {
                 position: "sticky", left: 36, zIndex: 2,
                 width: nameWidth, minWidth: nameWidth, maxWidth: nameWidth,
@@ -275,7 +292,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                 padding: "6px 4px",
               };
 
-              function renderNotaCell(campo: CampoNota, thickLeft?: boolean) {
+              function renderNotaCell(campo: CampoNumerico, titulo: string, thickLeft?: boolean, intensificacion = false) {
                 const val = a[campo];
                 const thickBorder = thickLeft ? { borderLeft: "3px solid var(--accent)" } : {};
                 if (isEditing(campo)) {
@@ -293,9 +310,14 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                 }
                 return (
                   <td className="text-center cursor-pointer"
-                    style={{ ...cs, ...thickBorder, color: val !== null ? colorNota(val) : undefined, backgroundColor: bgNota(val), fontSize: "0.8125rem", fontWeight: 600 }}
-                    onClick={() => startEdit(a.id, campo, String(val ?? ""))}
-                    title={`${labelDe(config, campo)} · clic para editar`}>
+                    style={{
+                      ...cs, ...thickBorder,
+                      color: val !== null ? (intensificacion ? "#7c3aed" : colorNota(val)) : undefined,
+                      backgroundColor: intensificacion && val !== null ? "rgba(124,58,237,0.12)" : bgNota(val),
+                      fontSize: "0.8125rem", fontWeight: 600,
+                    }}
+                    onClick={() => startEdit(a.id, campo, valorEditable(a, campo))}
+                    title={`${titulo} · clic para editar`}>
                     {val ?? ""}
                   </td>
                 );
@@ -325,7 +347,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                       title={a.recursante ? "Quitar recursante" : "Marcar recursante"}>R</button>
                     <span>{a.apellidoNombre}</span>
                   </td>
-                  {config.campos1.map(c => renderNotaCell(c))}
+                  {config.campos1.map(c => renderNotaCell(c, labelDe(config, c)))}
                   <td className="text-center cursor-pointer"
                     style={{ ...cs, color: a.notaAsistencia1 !== null ? colorNota(a.notaAsistencia1) : undefined, fontWeight: 600 }}
                     title="Nota de Asistencia 1°C">{a.notaAsistencia1 ?? ""}</td>
@@ -335,8 +357,9 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                       color: a.informe1 === "TEA" ? "#2563eb" : a.nota1C !== null && a.nota1C < 4 ? "var(--danger)" : "var(--success)",
                     }}>{a.informe1}</span>}
                   </td>
+                  {renderNotaCell("intensificacion1", "Intensificación 1°C")}
                   <td className="text-center font-bold" style={{ ...cs, color: a.nota1C !== null ? (a.nota1C >= 7 ? "#2563eb" : "var(--success)") : undefined }}>{a.nota1C ?? ""}</td>
-                  {config.campos2.map((c, i) => renderNotaCell(c, i === 0))}
+                  {config.campos2.map((c, i) => renderNotaCell(c, labelDe(config, c), i === 0))}
                   <td className="text-center cursor-pointer"
                     style={{ ...cs, color: a.notaAsistencia2 !== null ? colorNota(a.notaAsistencia2) : undefined, fontWeight: 600 }}
                     title="Nota de Asistencia 2°C">{a.notaAsistencia2 ?? ""}</td>
@@ -346,6 +369,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                       color: a.informe2 === "TEA" ? "#2563eb" : a.nota2C !== null && a.nota2C < 4 ? "var(--danger)" : "var(--success)",
                     }}>{a.informe2}</span>}
                   </td>
+                  {renderNotaCell("intensificacion2", "Intensificación 2°C")}
                   <td className="text-center font-bold" style={{ ...cs, color: a.nota2C !== null ? (a.nota2C >= 7 ? "#2563eb" : "var(--success)") : undefined }}>{a.nota2C ?? ""}</td>
                   <td className="text-center font-bold" style={{
                     ...cs,

@@ -4,6 +4,8 @@ import { mapAlumno } from "./types";
 import { esEstadoPresente, fechaISO, fechasDeCursada, mesDeFecha } from "./lib/fechas";
 import { configClave, defaultNotasConfig, parseNotasConfig, serializeNotasConfig } from "./lib/notasConfig";
 import type { CampoNota, NotasConfig } from "./lib/notasConfig";
+import { claveIntensificacion, parseIntensificaciones, serializeIntensificaciones } from "./lib/intensificacion";
+import type { CuatriInt } from "./lib/intensificacion";
 
 /* Escuelas */
 export async function getEscuelas(): Promise<Escuela[]> {
@@ -82,7 +84,12 @@ let _notasConfig: NotasConfig = defaultNotasConfig();
 export function setNotaFinalMode(m: string) { _notaFinalMode = m; }
 
 export async function getAlumnos(params: { escuelaId: number; cursoId: number; materiaId: number; anioLectivo?: number; search?: string; filtro?: string }): Promise<Alumno[]> {
-  const config = await getNotasConfig(params.materiaId, params.anioLectivo ?? 0);
+  const settings = await getSettings();
+  const anio = params.anioLectivo ?? 0;
+  const config = parseNotasConfig(settings[configClave(params.materiaId, anio)]);
+  _notasConfig = config;
+  const intens1 = parseIntensificaciones(settings[claveIntensificacion(params.materiaId, anio, 1)]);
+  const intens2 = parseIntensificaciones(settings[claveIntensificacion(params.materiaId, anio, 2)]);
   let q = supabase.from("alumnos").select("*").eq("escuelaId", params.escuelaId).eq("cursoId", params.cursoId).eq("materiaId", params.materiaId);
   if (params.anioLectivo) q = q.eq("anioLectivo", params.anioLectivo);
   if (params.search) q = q.ilike("apellidoNombre", `%${params.search}%`);
@@ -92,7 +99,11 @@ export async function getAlumnos(params: { escuelaId: number; cursoId: number; m
   q = q.order("apellidoNombre");
   const { data, error } = await q;
   if (error) throw error;
-  return (data ?? []).map((a: AlumnoDB) => mapAlumno(a, _notaFinalMode === "manual", config));
+  return (data ?? []).map((a: AlumnoDB) => ({
+    ...mapAlumno(a, _notaFinalMode === "manual", config),
+    intensificacion1: intens1[a.id] ?? null,
+    intensificacion2: intens2[a.id] ?? null,
+  }));
 }
 export async function createAlumno(alumno: Partial<AlumnoDB>): Promise<Alumno> {
   const { data, error } = await supabase.from("alumnos").insert(alumno).select().single();
@@ -169,6 +180,20 @@ export async function clearNotaColumn(materiaId: number, anioLectivo: number, ca
     if (updateError) throw updateError;
   }
   return ids.length;
+}
+
+/* Intensificación (por alumno, materia, año y cuatrimestre) */
+export async function getIntensificacion(materiaId: number, anioLectivo: number, cuatri: CuatriInt, alumnoId: number): Promise<number | null> {
+  const settings = await getSettings();
+  return parseIntensificaciones(settings[claveIntensificacion(materiaId, anioLectivo, cuatri)])[alumnoId] ?? null;
+}
+export async function saveIntensificacion(materiaId: number, anioLectivo: number, cuatri: CuatriInt, alumnoId: number, valor: number | null): Promise<void> {
+  const clave = claveIntensificacion(materiaId, anioLectivo, cuatri);
+  const settings = await getSettings();
+  const map = parseIntensificaciones(settings[clave]);
+  if (valor === null) delete map[alumnoId];
+  else map[alumnoId] = valor;
+  await saveSettings({ [clave]: serializeIntensificaciones(map) });
 }
 
 /* Backup */
