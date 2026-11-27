@@ -45,9 +45,10 @@ export default function FormPage() {
     return () => { cancelled = true; };
   }, [token]);
 
-  const currentLink = !token ? null : linkState?.token === token ? linkState : undefined;
+  const currentLink: { token: string; value: FormLink | null; error: string } | null | undefined =
+    !token ? null : linkState?.token === token ? linkState : undefined;
   const checking = currentLink === undefined;
-  const valid = currentLink !== null && currentLink.value !== null;
+  const valid = currentLink != null && currentLink.value !== null;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
