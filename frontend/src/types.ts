@@ -35,6 +35,9 @@ export interface Alumno extends AlumnoDB {
   /** Menor Int. que efectivamente aprobó cada cuatrimestre (para el tooltip). */
   intEfectiva1: number | null;
   intEfectiva2: number | null;
+  /** Valores de las notas agregadas (sin cupo de 6), por id de columna. */
+  notas1: Record<string, number | null>;
+  notas2: Record<string, number | null>;
 }
 export interface AlumnoFormData {
   apellidoNombre: string;
@@ -120,9 +123,14 @@ export function mapAlumno(
   a: AlumnoDB, modoManual: boolean, config: NotasConfig = defaultNotasConfig(),
   int1: number | null = null, int2: number | null = null,
   ints1: Record<string, number | null> = {}, ints2: Record<string, number | null> = {},
+  notas1: Record<string, number | null> = {}, notas2: Record<string, number | null> = {},
 ): Alumno {
-  const nota1C = calcNota1C(a, config.campos1);
-  const nota2C = calcNota2C(a, config.campos2);
+  const nota1C = calcPromedio([
+    ...config.campos1.map(c => a[c]), ...Object.values(notas1),
+  ]);
+  const nota2C = calcPromedio([
+    ...config.campos2.map(c => a[c]), ...Object.values(notas2),
+  ]);
   const vals1 = [int1, ...Object.values(ints1)];
   const vals2 = [int2, ...Object.values(ints2)];
   const notaFinal = calcNotaFinal(nota1C, nota2C, vals1, vals2, a.notaFinalManual, modoManual);
@@ -144,6 +152,8 @@ export function mapAlumno(
     ints2,
     intEfectiva1: menorAprobatoria(valoresInt(vals1)),
     intEfectiva2: menorAprobatoria(valoresInt(vals2)),
+    notas1,
+    notas2,
   };
 }
 

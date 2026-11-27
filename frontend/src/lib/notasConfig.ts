@@ -31,16 +31,50 @@ export function siguienteIdInt(activos: string[]): string | null {
   return null;
 }
 
+/** Notas adicionales (sin cupo fijo). Se guardan en settings, como las Int. */
+export const MAX_NOTAS_POR_CUATRI = 30;
+export const RE_ID_NOTA = /^n[1-9]\d*$/;
+
+export function esIdNota(v: unknown): v is string {
+  return typeof v === "string" && RE_ID_NOTA.test(v);
+}
+
+export function labelNota(id: string): string {
+  const n = Number(id.slice(1));
+  return Number.isInteger(n) && n > 0 ? `N ${n}` : "N";
+}
+
+export function siguienteIdNota(activos: string[]): string | null {
+  for (let n = 1; n <= MAX_NOTAS_POR_CUATRI; n++) {
+    if (!activos.includes(`n${n}`)) return `n${n}`;
+  }
+  return null;
+}
+
 export interface NotasConfig {
+  /** Campos históricos nota1…nota6 (se mantienen por compatibilidad). */
   campos1: CampoNota[];
   campos2: CampoNota[];
+  /** Notas agregadas, sin límite de 6. */
+  notas1: string[];
+  notas2: string[];
   ints1: string[];
   ints2: string[];
   labels: Record<string, string>;
 }
 
 export function defaultNotasConfig(): NotasConfig {
-  return { campos1: [...CAMPOS_1C], campos2: [...CAMPOS_2C], ints1: [], ints2: [], labels: {} };
+  return {
+    campos1: [...CAMPOS_1C], campos2: [...CAMPOS_2C],
+    notas1: [], notas2: [], ints1: [], ints2: [], labels: {},
+  };
+}
+
+/** Todas las notas visibles de un cuatrimestre, en orden. */
+export function notasDe(config: NotasConfig, cuatri: 1 | 2): string[] {
+  return cuatri === 1
+    ? [...config.campos1, ...config.notas1]
+    : [...config.campos2, ...config.notas2];
 }
 
 export function configClave(materiaId: number, anioLectivo: number): string {
@@ -59,15 +93,15 @@ export function parseNotasConfig(valor?: string | null): NotasConfig {
       // Un array vacío es válido: el usuario puede quitar todas las columnas.
       return Array.from(new Set(lista));
     };
-    const filtrarInts = (arr: unknown): string[] => {
+    const filtrarIds = (arr: unknown, valido: (v: unknown) => boolean, max: number): string[] => {
       if (!Array.isArray(arr)) return [];
-      return Array.from(new Set(arr.filter(esIdInt))).slice(0, MAX_INTS_POR_CUATRI);
+      return Array.from(new Set(arr.filter(valido) as string[])).slice(0, max);
     };
     const labelsRaw = raw.labels;
     const labels: Record<string, string> = {};
     if (labelsRaw && typeof labelsRaw === "object") {
       for (const [k, v] of Object.entries(labelsRaw)) {
-        if (((TODOS_CAMPOS as string[]).includes(k) || esIdInt(k)) && typeof v === "string" && v.trim()) {
+        if (((TODOS_CAMPOS as string[]).includes(k) || esIdNota(k) || esIdInt(k)) && typeof v === "string" && v.trim()) {
           labels[k] = v.trim().slice(0, 30);
         }
       }
@@ -75,8 +109,10 @@ export function parseNotasConfig(valor?: string | null): NotasConfig {
     return {
       campos1: filtrar(raw.campos1, CAMPOS_1C, CAMPOS_1C),
       campos2: filtrar(raw.campos2, CAMPOS_2C, CAMPOS_2C),
-      ints1: filtrarInts(raw.ints1),
-      ints2: filtrarInts(raw.ints2),
+      notas1: filtrarIds(raw.notas1, esIdNota, MAX_NOTAS_POR_CUATRI),
+      notas2: filtrarIds(raw.notas2, esIdNota, MAX_NOTAS_POR_CUATRI),
+      ints1: filtrarIds(raw.ints1, esIdInt, MAX_INTS_POR_CUATRI),
+      ints2: filtrarIds(raw.ints2, esIdInt, MAX_INTS_POR_CUATRI),
       labels,
     };
   } catch {
@@ -91,7 +127,7 @@ export function serializeNotasConfig(config: NotasConfig): string {
 export function labelDe(config: NotasConfig, campo: string): string {
   return config.labels[campo]
     || LABELS_DEFAULT[campo as CampoNota]
-    || (esIdInt(campo) ? labelInt(campo) : campo);
+    || (esIdNota(campo) ? labelNota(campo) : esIdInt(campo) ? labelInt(campo) : campo);
 }
 
 /** Primer campo libre: ni activo en este cuatrimestre ni usado en el otro. */

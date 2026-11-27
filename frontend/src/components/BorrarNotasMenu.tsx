@@ -4,7 +4,7 @@ import {
   clearNotasAnio, clearNotasCuatri, clearNotaColumn,
 } from "../api";
 import { labelDe } from "../lib/notasConfig";
-import type { CampoNota, NotasConfig } from "../lib/notasConfig";
+import type { NotasConfig } from "../lib/notasConfig";
 import type { CuatriInt } from "../lib/intensificacion";
 import { useConfirm } from "./Modals";
 
@@ -19,9 +19,11 @@ export default function BorrarNotasMenu({ materiaId, anioLectivo, config, onDone
   const [open, setOpen] = useState(false);
   const opciones = [
     ...config.campos1.map(c => ({ valor: c, texto: `1°C · ${labelDe(config, c)}` })),
+    ...config.notas1.map(id => ({ valor: `nota1:${id}`, texto: `1°C · ${labelDe(config, id)}` })),
     { valor: "intensificacion1", texto: "1°C · Int. (fija)" },
     ...config.ints1.map(id => ({ valor: `int1:${id}`, texto: `1°C · ${labelDe(config, id)}` })),
     ...config.campos2.map(c => ({ valor: c, texto: `2°C · ${labelDe(config, c)}` })),
+    ...config.notas2.map(id => ({ valor: `nota2:${id}`, texto: `2°C · ${labelDe(config, id)}` })),
     { valor: "intensificacion2", texto: "2°C · Int. (fija)" },
     ...config.ints2.map(id => ({ valor: `int2:${id}`, texto: `2°C · ${labelDe(config, id)}` })),
   ];
@@ -42,7 +44,12 @@ export default function BorrarNotasMenu({ materiaId, anioLectivo, config, onDone
       const cuatri: CuatriInt = prefijo === "int1" ? 1 : 2;
       return clearIntensificacionColumna(materiaId, anioLectivo, cuatri, id);
     }
-    return clearNotaColumn(materiaId, anioLectivo, campo as CampoNota);
+    if (campo.startsWith("nota1:") || campo.startsWith("nota2:")) {
+      const [prefijo, id] = campo.split(":");
+      const cuatri: CuatriInt = prefijo === "nota1" ? 1 : 2;
+      return clearNotaColumn(materiaId, anioLectivo, id, cuatri);
+    }
+    return clearNotaColumn(materiaId, anioLectivo, campo);
   }
 
   async function borrar(pregunta: string, accion: () => Promise<unknown>, ok: string) {

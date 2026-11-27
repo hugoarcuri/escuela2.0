@@ -2,10 +2,10 @@ import { useState, useRef, useCallback, useMemo, useEffect } from "react";
 import type { Alumno } from "../types";
 import {
   batchUpdateAlumno, deleteAlumnosBulk, getAnchoNombre, getMostrarNotasAsistencia,
-  getNotasConfig, saveIntensificacion, saveIntensificacionColumna, saveNotasConfig,
-  setAnchoNombre, setMostrarNotasAsistencia,
+  getNotasConfig, saveIntensificacion, saveIntensificacionColumna, saveNotaColumna,
+  saveNotasConfig, setAnchoNombre, setMostrarNotasAsistencia,
 } from "../api";
-import { anchoNombre, labelDe, defaultNotasConfig } from "../lib/notasConfig";
+import { anchoNombre, labelDe, defaultNotasConfig, siguienteIdInt, siguienteIdNota } from "../lib/notasConfig";
 import type { CampoNota, NotasConfig } from "../lib/notasConfig";
 import type { CuatriInt } from "../lib/intensificacion";
 import TableHeader from "./table/TableHeader";
@@ -36,7 +36,8 @@ function bgNota(val: number | null): string {
 }
 
 type CampoIntConfig = `int1:${string}` | `int2:${string}`;
-type CampoEditable = CampoNota | "observaciones" | "intensificacion1" | "intensificacion2" | CampoIntConfig;
+type CampoNotaConfig = `nota1:${string}` | `nota2:${string}`;
+type CampoEditable = CampoNota | "observaciones" | "intensificacion1" | "intensificacion2" | CampoIntConfig | CampoNotaConfig;
 type CampoNumerico = CampoNota | "intensificacion1" | "intensificacion2";
 
 function esIntensificacion(campo: CampoEditable): campo is "intensificacion1" | "intensificacion2" {
@@ -47,11 +48,19 @@ function esIntConfig(campo: CampoEditable): campo is CampoIntConfig {
   return typeof campo === "string" && (campo.startsWith("int1:") || campo.startsWith("int2:"));
 }
 
+function esNotaConfig(campo: CampoEditable): campo is CampoNotaConfig {
+  return typeof campo === "string" && (campo.startsWith("nota1:") || campo.startsWith("nota2:"));
+}
+
 function numeroEditable(a: Alumno, campo: CampoEditable): number | null {
   if (campo === "observaciones") return null;
   if (esIntConfig(campo)) {
     const [prefijo, id] = campo.split(":");
     return (prefijo === "int1" ? a.ints1 : a.ints2)[id] ?? null;
+  }
+  if (esNotaConfig(campo)) {
+    const [prefijo, id] = campo.split(":");
+    return (prefijo === "nota1" ? a.notas1 : a.notas2)[id] ?? null;
   }
   return a[campo as CampoNumerico] ?? null;
 }
@@ -115,13 +124,15 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
     return true;
   });
 
-  const promedioCol = (campo: CampoNota): number | null => promedioDe(filtered.map(a => a[campo]));
+  const promedioCol = (campo: string): number | null => promedioDe(filtered.map(a => numeroEditable(a, campo as CampoEditable)));
   const promedioGeneral = promedioDe(filtered.map(a => a.notaFinal));
   const camposOrden: CampoEditable[] = [
     ...config.campos1,
+    ...config.notas1.map(id => `nota1:${id}` as CampoNotaConfig),
     "intensificacion1",
     ...config.ints1.map(id => `int1:${id}` as CampoIntConfig),
     ...config.campos2,
+    ...config.notas2.map(id => `nota2:${id}` as CampoNotaConfig),
     "intensificacion2",
     ...config.ints2.map(id => `int2:${id}` as CampoIntConfig),
     "observaciones",
@@ -153,6 +164,10 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
         const [prefijo, id] = campo.split(":");
         const cuatri: CuatriInt = prefijo === "int1" ? 1 : 2;
         await saveIntensificacionColumna(materiaId, anioLectivo, cuatri, id, alumnoId, valorNumerico);
+      } else if (esNotaConfig(campo)) {
+        const [prefijo, id] = campo.split(":");
+        const cuatri: CuatriInt = prefijo === "nota1" ? 1 : 2;
+        await saveNotaColumna(materiaId, anioLectivo, cuatri, id, alumnoId, valorNumerico);
       } else {
         const sendVal = campo === "observaciones" ? editValue : (valorNumerico !== null ? String(valorNumerico) : "");
         await batchUpdateAlumno(alumnoId, { [campo]: sendVal || null });
@@ -258,6 +273,25 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
     }
   }
 
+  /** Agregá una columna directamente desde el encabezado del cuatrimestre. */
+  async function agregarColumna(tipo: "nota" | "int", cuatri: CuatriInt) {
+    const activos = tipo === "nota"
+      ? (cuatri === 1 ? config.notas1 : config.notas2)
+      : (cuatri === 1 ? config.ints1 : config.ints2);
+    const id = tipo === "nota" ? siguienteIdNota(activos) : siguienteIdInt(activos);
+    if (!id) return;
+    const key = tipo === "nota"
+      ? (cuatri === 1 ? "notas1" : "notas2")
+      : (cuatri === 1 ? "ints1" : "ints2");
+    const next = { ...config, [key]: [...activos, id] };
+    try {
+      await saveNotasConfig(materiaId, anioLectivo, next);
+      setConfig(next);
+      onRefresh();
+      mostrarMsg(`✓ ${tipo === "nota" ? "Nota" : "Int."} agregada`);
+    } catch { mostrarMsg("✗ Error al agregar la columna"); }
+  }
+
   const sorted = useMemo(() => sortedSafe(filtered), [filtered]);
 
   if (sorted.length === 0) return <><div className="empty-state">No hay alumnos</div>{confirmModal}</>;
@@ -274,19 +308,21 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
     <td key="check" className="px-1.5 py-1" style={footStyle}></td>,
     <td key="prom" className="px-1.5 py-1" style={footStyle}>Prom</td>,
   ];
-  // Orden como la planilla RITE: informe, notas, N.A, promedio e Int. por cuatrimestre.
-  footer.push(<td key="inf1" className="px-1.5 py-1" style={footStyle}></td>);
+  // Orden como la planilla RITE: notas, N.A, informe, promedio e Int. por cuatrimestre.
   config.campos1.forEach(c => footer.push(celdaPromedio(c, promedioCol(c))));
+  config.notas1.forEach(id => footer.push(celdaPromedio(`nota1:${id}`, promedioCol(`nota1:${id}`))));
   if (mostrarNA) footer.push(celdaPromedio("na1", promedioDe(filtered.map(a => a.notaAsistencia1))));
+  footer.push(<td key="inf1" className="px-1.5 py-1" style={footStyle}></td>);
   footer.push(celdaPromedio("1c", promedioDe(filtered.map(a => a.nota1C))));
   footer.push(<td key="int1" className="px-1.5 py-1" style={footStyle} title="Intensificación 1°C"></td>);
   config.ints1.forEach(id => footer.push(
     <td key={`int1:${id}`} className="px-1.5 py-1" style={footStyle}
       title={`Intensificación 1°C · ${labelDe(config, id)}`}></td>,
   ));
-  footer.push(<td key="inf2" className="px-1.5 py-1" style={{ ...footStyle, borderLeft: "3px solid var(--accent)" }}></td>);
   config.campos2.forEach(c => footer.push(celdaPromedio(c, promedioCol(c))));
+  config.notas2.forEach(id => footer.push(celdaPromedio(`nota2:${id}`, promedioCol(`nota2:${id}`))));
   if (mostrarNA) footer.push(celdaPromedio("na2", promedioDe(filtered.map(a => a.notaAsistencia2))));
+  footer.push(<td key="inf2" className="px-1.5 py-1" style={{ ...footStyle, borderLeft: "3px solid var(--accent)" }}></td>);
   footer.push(celdaPromedio("2c", promedioDe(filtered.map(a => a.nota2C))));
   footer.push(<td key="int2" className="px-1.5 py-1" style={footStyle} title="Intensificación 2°C"></td>);
   config.ints2.forEach(id => footer.push(
@@ -336,7 +372,8 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
 
       <div className="scroll-x" style={{ minHeight: 0 }}>
         <table style={{ borderCollapse: "separate", borderSpacing: 0, width: "auto", fontSize: "0.875rem",
-          minWidth: nameWidth + (mostrarNA ? 600 : 530) + (config.ints1.length + config.ints2.length) * 34 }}>
+          minWidth: nameWidth + (mostrarNA ? 600 : 530)
+            + (config.ints1.length + config.ints2.length + config.notas1.length + config.notas2.length) * 34 }}>
           <TableHeader
             allSelected={selected.size === sorted.length}
             onToggleAll={toggleAll}
@@ -349,6 +386,8 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
             onNameWidthCommit={ancho => void setAnchoNombre("alumnos", ancho).catch(() => mostrarMsg("✗ Error al guardar el ancho"))}
             onRename={renombrar}
             onOpenColumns={() => setColumnsOpen(true)}
+            onAddNota={cuatri => void agregarColumna("nota", cuatri)}
+            onAddInt={cuatri => void agregarColumna("int", cuatri)}
           />
           <tbody>
             {sorted.map((a, idx) => {
@@ -430,6 +469,11 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                       title={a.recursante ? "Quitar recursante" : "Marcar recursante"}>R</button>
                     <span>{a.apellidoNombre}</span>
                   </td>
+                  {config.campos1.map(c => renderNotaCell(c, labelDe(config, c)))}
+                  {config.notas1.map(id => renderNotaCell(`nota1:${id}` as CampoNotaConfig, labelDe(config, id)))}
+                  {mostrarNA && <td className="text-center"
+                    style={{ ...cs, color: a.notaAsistencia1 !== null ? colorNota(a.notaAsistencia1) : undefined, fontWeight: 600 }}
+                    title="Nota de Asistencia 1°C">{a.notaAsistencia1 ?? ""}</td>}
                   <td className="text-center" style={cs}>
                     {a.informe1 && <span className="badge" style={{
                       backgroundColor: a.informe1 === "TEA" ? "rgba(59,130,246,0.15)" : a.nota1C !== null && a.nota1C < 4 ? "rgba(239,68,68,0.15)" : "rgba(34,197,94,0.15)",
@@ -440,14 +484,15 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                       {a.intEfectiva1 !== null && a.nota1C !== null && a.nota1C < 7 && <sup className="ml-0.5 text-[9px]">*</sup>}
                     </span>}
                   </td>
-                  {config.campos1.map(c => renderNotaCell(c, labelDe(config, c)))}
-                  {mostrarNA && <td className="text-center"
-                    style={{ ...cs, color: a.notaAsistencia1 !== null ? colorNota(a.notaAsistencia1) : undefined, fontWeight: 600 }}
-                    title="Nota de Asistencia 1°C">{a.notaAsistencia1 ?? ""}</td>}
                   <td className="text-center font-bold" style={{ ...cs, fontSize: "0.9375rem", color: a.nota1C !== null ? (a.nota1C >= 7 ? "#2563eb" : "var(--success)") : undefined }}>{a.nota1C ?? ""}</td>
                   {renderNotaCell("intensificacion1", "Intensificación 1°C", false, true)}
                   {config.ints1.map(id => renderNotaCell(`int1:${id}` as CampoIntConfig,
                     `Intensificación 1°C · ${labelDe(config, id)}`, false, true))}
+                  {config.campos2.map(c => renderNotaCell(c, labelDe(config, c)))}
+                  {config.notas2.map(id => renderNotaCell(`nota2:${id}` as CampoNotaConfig, labelDe(config, id)))}
+                  {mostrarNA && <td className="text-center"
+                    style={{ ...cs, color: a.notaAsistencia2 !== null ? colorNota(a.notaAsistencia2) : undefined, fontWeight: 600 }}
+                    title="Nota de Asistencia 2°C">{a.notaAsistencia2 ?? ""}</td>}
                   <td className="text-center" style={{ ...cs, borderLeft: "3px solid var(--accent)" }}>
                     {a.informe2 && <span className="badge" style={{
                       backgroundColor: a.informe2 === "TEA" ? "rgba(59,130,246,0.15)" : a.nota2C !== null && a.nota2C < 4 ? "rgba(239,68,68,0.15)" : "rgba(34,197,94,0.15)",
@@ -458,10 +503,6 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                       {a.intEfectiva2 !== null && a.nota2C !== null && a.nota2C < 7 && <sup className="ml-0.5 text-[9px]">*</sup>}
                     </span>}
                   </td>
-                  {config.campos2.map(c => renderNotaCell(c, labelDe(config, c)))}
-                  {mostrarNA && <td className="text-center"
-                    style={{ ...cs, color: a.notaAsistencia2 !== null ? colorNota(a.notaAsistencia2) : undefined, fontWeight: 600 }}
-                    title="Nota de Asistencia 2°C">{a.notaAsistencia2 ?? ""}</td>}
                   <td className="text-center font-bold" style={{ ...cs, fontSize: "0.9375rem", color: a.nota2C !== null ? (a.nota2C >= 7 ? "#2563eb" : "var(--success)") : undefined }}>{a.nota2C ?? ""}</td>
                   {renderNotaCell("intensificacion2", "Intensificación 2°C", false, true)}
                   {config.ints2.map(id => renderNotaCell(`int2:${id}` as CampoIntConfig,

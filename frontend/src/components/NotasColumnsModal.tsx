@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 import { clearIntensificacionColumna, clearNotaColumn, saveNotasConfig } from "../api";
 import {
-  CAMPOS_1C, CAMPOS_2C, TODOS_CAMPOS, defaultNotasConfig,
-  labelDe, siguienteCampo, siguienteIdInt,
+  defaultNotasConfig, labelDe, siguienteIdInt, siguienteIdNota,
 } from "../lib/notasConfig";
-import type { CampoNota, NotasConfig } from "../lib/notasConfig";
+import type { NotasConfig } from "../lib/notasConfig";
 import type { CuatriInt } from "../lib/intensificacion";
 import { useConfirm } from "./Modals";
 
@@ -40,15 +39,13 @@ export default function NotasColumnsModal({ materiaId, anioLectivo, config, onCh
     setSaving(false);
   }
 
-  async function agregarNota(base: CampoNota[]) {
-    const primero = base === CAMPOS_1C;
-    const activos = primero ? draft.campos1 : draft.campos2;
-    const otros = primero ? draft.campos2 : draft.campos1;
-    const campo = siguienteCampo(activos, otros);
-    if (!campo) return;
-    const next = primero
-      ? { ...draft, campos1: [...activos, campo] }
-      : { ...draft, campos2: [...activos, campo] };
+  async function agregarNota(cuatri: CuatriInt) {
+    const activos = cuatri === 1 ? draft.notas1 : draft.notas2;
+    const id = siguienteIdNota(activos);
+    if (!id) return;
+    const next = cuatri === 1
+      ? { ...draft, notas1: [...activos, id] }
+      : { ...draft, notas2: [...activos, id] };
     await apply(next, "✓ Nota agregada");
   }
 
@@ -62,14 +59,17 @@ export default function NotasColumnsModal({ materiaId, anioLectivo, config, onCh
     await apply(next, "✓ Int. agregada");
   }
 
-  async function quitarNota(base: CampoNota[], campo: CampoNota) {
+  async function quitarNota(cuatri: CuatriInt, campo: string) {
     if (!await confirm(`¿Quitar ${labelDe(draft, campo)}? Se borran sus notas.`)) return;
     setSaving(true);
     try {
-      await clearNotaColumn(materiaId, anioLectivo, campo);
-      const next = base === CAMPOS_1C
-        ? { ...draft, campos1: draft.campos1.filter(c => c !== campo) }
-        : { ...draft, campos2: draft.campos2.filter(c => c !== campo) };
+      await clearNotaColumn(materiaId, anioLectivo, campo, cuatri);
+      const next = cuatri === 1
+        ? { ...draft, campos1: draft.campos1.filter(c => c !== campo), notas1: draft.notas1.filter(n => n !== campo) }
+        : { ...draft, campos2: draft.campos2.filter(c => c !== campo), notas2: draft.notas2.filter(n => n !== campo) };
+      const labels = { ...next.labels };
+      delete labels[campo];
+      next.labels = labels;
       await saveNotasConfig(materiaId, anioLectivo, next);
       setDraft(next);
       onChange(next);
@@ -89,7 +89,9 @@ export default function NotasColumnsModal({ materiaId, anioLectivo, config, onCh
       const next = cuatri === 1
         ? { ...draft, ints1: draft.ints1.filter(i => i !== id) }
         : { ...draft, ints2: draft.ints2.filter(i => i !== id) };
-      delete next.labels[id];
+      const labels = { ...next.labels };
+      delete labels[id];
+      next.labels = labels;
       await saveNotasConfig(materiaId, anioLectivo, next);
       setDraft(next);
       onChange(next);
@@ -111,6 +113,8 @@ export default function NotasColumnsModal({ materiaId, anioLectivo, config, onCh
   }
 
   async function restablecer() {
+    for (const id of draft.notas1) await clearNotaColumn(materiaId, anioLectivo, id, 1);
+    for (const id of draft.notas2) await clearNotaColumn(materiaId, anioLectivo, id, 2);
     for (const id of draft.ints1) await clearIntensificacionColumna(materiaId, anioLectivo, 1, id);
     for (const id of draft.ints2) await clearIntensificacionColumna(materiaId, anioLectivo, 2, id);
     await apply(defaultNotasConfig(), "✓ Restablecido");
@@ -137,24 +141,22 @@ export default function NotasColumnsModal({ materiaId, anioLectivo, config, onCh
     );
   }
 
-  function seccion(titulo: string, base: CampoNota[], activos: CampoNota[], ids: string[], cuatri: CuatriInt, color: string) {
-    const libres = TODOS_CAMPOS.length - activos.length
-      - (base === CAMPOS_1C ? draft.campos2 : draft.campos1).length;
+  function seccion(titulo: string, notas: string[], ids: string[], cuatri: CuatriInt, color: string) {
     return (
       <div className="mb-4">
         <div className="flex items-center justify-between gap-2 mb-2">
           <h3 className="text-sm font-semibold" style={{ color }}>{titulo}</h3>
           <div className="flex gap-1">
-            <button onClick={() => void agregarNota(base)} disabled={saving || libres === 0}
+            <button onClick={() => void agregarNota(cuatri)} disabled={saving}
               className="btn btn-ghost btn-xs">+ Nota</button>
-            <button onClick={() => void agregarInt(cuatri)} disabled={saving || !siguienteIdInt(ids)}
+            <button onClick={() => void agregarInt(cuatri)} disabled={saving}
               className="btn btn-ghost btn-xs">+ Int.</button>
           </div>
         </div>
         <p className="text-[10px] font-semibold uppercase mb-1" style={{ color: "var(--text-secondary)" }}>Notas</p>
-        {activos.length === 0 ? (
+        {notas.length === 0 ? (
           <p className="text-xs mb-1" style={{ color: "var(--text-secondary)" }}>Sin notas</p>
-        ) : activos.map(c => fila(c, labelDe(draft, c), () => void quitarNota(base, c)))}
+        ) : notas.map(c => fila(c, labelDe(draft, c), () => void quitarNota(cuatri, c)))}
         <p className="text-[10px] font-semibold uppercase mt-2 mb-1" style={{ color: "var(--text-secondary)" }}>Intensificación</p>
         {fila(`fija${cuatri}`, "Int.", undefined, true)}
         {ids.map(id => fila(id, labelDe(draft, id), () => void quitarInt(cuatri, id)))}
@@ -169,10 +171,10 @@ export default function NotasColumnsModal({ materiaId, anioLectivo, config, onCh
         onClick={e => e.stopPropagation()}>
         <h2 className="text-base font-semibold mb-1">Columnas de notas</h2>
         <p className="text-xs mb-3" style={{ color: "var(--text-secondary)" }}>
-          Agregá notas (N 1, N 2…) o columnas Int. Las Int. van al final del cuatrimestre.
+          Agregá todas las notas que quieras en cada cuatrimestre. Van antes de Inf.
         </p>
-        {seccion("1er cuatrimestre", CAMPOS_1C, draft.campos1, draft.ints1, 1, "#2563eb")}
-        {seccion("2do cuatrimestre", CAMPOS_2C, draft.campos2, draft.ints2, 2, "#d97706")}
+        {seccion("Primer cuatrimestre", [...draft.campos1, ...draft.notas1], draft.ints1, 1, "#2563eb")}
+        {seccion("Segundo cuatrimestre", [...draft.campos2, ...draft.notas2], draft.ints2, 2, "#d97706")}
         {msg && <p className="text-xs mt-2" style={{ color: msg.startsWith("✓") ? "var(--success)" : "var(--danger)" }}>{msg}</p>}
         <div className="flex justify-end gap-2 mt-3">
           <button onClick={() => void restablecer()} disabled={saving}

@@ -2,13 +2,16 @@ import { supabase } from "./supabase";
 import type { Escuela, Curso, Materia, Alumno, AlumnoDB, EscuelaFormData, CursoFormData, MateriaFormData, FormLink, Asistencia, AgendaItem } from "./types";
 import { mapAlumno } from "./types";
 import { esEstadoPresente, fechaISO, fechasDeCursada, mesDeFecha } from "./lib/fechas";
-import { configClave, defaultNotasConfig, parseNotasConfig, serializeNotasConfig } from "./lib/notasConfig";
-import type { CampoNota, NotasConfig } from "./lib/notasConfig";
+import { configClave, defaultNotasConfig, esIdNota, parseNotasConfig, serializeNotasConfig } from "./lib/notasConfig";
+import type { NotasConfig } from "./lib/notasConfig";
 import {
   claveIntensificacion, claveIntensificacionColumna,
   parseIntensificaciones, serializeIntensificaciones,
 } from "./lib/intensificacion";
 import type { CuatriInt } from "./lib/intensificacion";
+import {
+  claveNotaColumna, parseNotasExtras, serializeNotasExtras,
+} from "./lib/notasExtras";
 
 /* Escuelas */
 export async function getEscuelas(): Promise<Escuela[]> {
@@ -88,6 +91,8 @@ let _intensificacion1: Record<number, number> = {};
 let _intensificacion2: Record<number, number> = {};
 let _ints1: Record<string, Record<number, number>> = {};
 let _ints2: Record<string, Record<number, number>> = {};
+let _notas1: Record<string, Record<number, number>> = {};
+let _notas2: Record<string, Record<number, number>> = {};
 export function setNotaFinalMode(m: string) { _notaFinalMode = m; }
 
 function mapasIntExtra(
@@ -106,6 +111,16 @@ function valoresIntExtra(alumnoId: number, mapas: Record<string, Record<number, 
   return out;
 }
 
+function mapasNotaExtra(
+  config: NotasConfig, settings: Record<string, string>,
+  materiaId: number, anioLectivo: number, cuatri: CuatriInt,
+): Record<string, Record<number, number>> {
+  const ids = cuatri === 1 ? config.notas1 : config.notas2;
+  const out: Record<string, Record<number, number>> = {};
+  for (const id of ids) out[id] = parseNotasExtras(settings[claveNotaColumna(materiaId, anioLectivo, cuatri, id)]);
+  return out;
+}
+
 export async function getAlumnos(params: { escuelaId: number; cursoId: number; materiaId: number; anioLectivo?: number; search?: string; filtro?: string }): Promise<Alumno[]> {
   const settings = await getSettings();
   const anio = params.anioLectivo ?? 0;
@@ -115,10 +130,14 @@ export async function getAlumnos(params: { escuelaId: number; cursoId: number; m
   const intens2 = parseIntensificaciones(settings[claveIntensificacion(params.materiaId, anio, 2)]);
   const ints1 = mapasIntExtra(config, settings, params.materiaId, anio, 1);
   const ints2 = mapasIntExtra(config, settings, params.materiaId, anio, 2);
+  const notas1 = mapasNotaExtra(config, settings, params.materiaId, anio, 1);
+  const notas2 = mapasNotaExtra(config, settings, params.materiaId, anio, 2);
   _intensificacion1 = intens1;
   _intensificacion2 = intens2;
   _ints1 = ints1;
   _ints2 = ints2;
+  _notas1 = notas1;
+  _notas2 = notas2;
   let q = supabase.from("alumnos").select("*").eq("escuelaId", params.escuelaId).eq("cursoId", params.cursoId).eq("materiaId", params.materiaId);
   if (params.anioLectivo) q = q.eq("anioLectivo", params.anioLectivo);
   if (params.search) q = q.ilike("apellidoNombre", `%${params.search}%`);
@@ -133,6 +152,7 @@ export async function getAlumnos(params: { escuelaId: number; cursoId: number; m
       a, _notaFinalMode === "manual", config,
       intens1[a.id] ?? null, intens2[a.id] ?? null,
       valoresIntExtra(a.id, ints1), valoresIntExtra(a.id, ints2),
+      valoresIntExtra(a.id, notas1), valoresIntExtra(a.id, notas2),
     ));
 }
 export async function createAlumno(alumno: Partial<AlumnoDB>): Promise<Alumno> {
@@ -142,6 +162,7 @@ export async function createAlumno(alumno: Partial<AlumnoDB>): Promise<Alumno> {
     data, _notaFinalMode === "manual", _notasConfig,
     _intensificacion1[data.id] ?? null, _intensificacion2[data.id] ?? null,
     valoresIntExtra(data.id, _ints1), valoresIntExtra(data.id, _ints2),
+    valoresIntExtra(data.id, _notas1), valoresIntExtra(data.id, _notas2),
   );
 }
 export async function updateAlumno(id: number, alumno: Partial<AlumnoDB>): Promise<Alumno> {
@@ -151,6 +172,7 @@ export async function updateAlumno(id: number, alumno: Partial<AlumnoDB>): Promi
     data, _notaFinalMode === "manual", _notasConfig,
     _intensificacion1[data.id] ?? null, _intensificacion2[data.id] ?? null,
     valoresIntExtra(data.id, _ints1), valoresIntExtra(data.id, _ints2),
+    valoresIntExtra(data.id, _notas1), valoresIntExtra(data.id, _notas2),
   );
 }
 export async function batchUpdateAlumno(id: number, updates: any): Promise<Alumno> {
@@ -160,6 +182,7 @@ export async function batchUpdateAlumno(id: number, updates: any): Promise<Alumn
     data, _notaFinalMode === "manual", _notasConfig,
     _intensificacion1[data.id] ?? null, _intensificacion2[data.id] ?? null,
     valoresIntExtra(data.id, _ints1), valoresIntExtra(data.id, _ints2),
+    valoresIntExtra(data.id, _notas1), valoresIntExtra(data.id, _notas2),
   );
 }
 export async function deleteAlumno(id: number): Promise<void> {
@@ -229,8 +252,11 @@ export async function saveNotasConfig(materiaId: number, anioLectivo: number, co
   await saveSettings({ [configClave(materiaId, anioLectivo)]: serializeNotasConfig(config) });
   _notasConfig = config;
 }
-/** Quita una columna: borra las notas de ese campo en la materia/año indicados. */
-export async function clearNotaColumn(materiaId: number, anioLectivo: number, campo: CampoNota): Promise<number> {
+/** Quita una columna: borra sus notas en la materia/año indicados (no toca N.A). */
+export async function clearNotaColumn(
+  materiaId: number, anioLectivo: number, campo: string, cuatri: CuatriInt = 1,
+): Promise<number> {
+  if (esIdNota(campo)) return clearNotaColumna(materiaId, anioLectivo, cuatri, campo);
   const { data, error } = await supabase.from("alumnos")
     .select(`id, ${campo}`)
     .eq("materiaId", materiaId)
@@ -246,10 +272,10 @@ export async function clearNotaColumn(materiaId: number, anioLectivo: number, ca
 
 /** Borra un cuatrimestre completo sin quitar columnas de la configuración. */
 export async function clearNotasCuatri(materiaId: number, anioLectivo: number, config: NotasConfig, cuatri: CuatriInt): Promise<number> {
-  const campos = cuatri === 1 ? config.campos1 : config.campos2;
+  const campos = cuatri === 1 ? [...config.campos1, ...config.notas1] : [...config.campos2, ...config.notas2];
   const ids = cuatri === 1 ? config.ints1 : config.ints2;
   let borradas = 0;
-  for (const campo of campos) borradas += await clearNotaColumn(materiaId, anioLectivo, campo);
+  for (const campo of campos) borradas += await clearNotaColumn(materiaId, anioLectivo, campo, cuatri);
   await clearIntensificacion(materiaId, anioLectivo, cuatri);
   for (const id of ids) await clearIntensificacionColumna(materiaId, anioLectivo, cuatri, id);
   return borradas;
@@ -299,6 +325,29 @@ export async function saveIntensificacionColumna(
   else map[alumnoId] = valor;
   await saveSettings({ [clave]: serializeIntensificaciones(map) });
   (cuatri === 1 ? _ints1 : _ints2)[id] = map;
+}
+
+/** Notas agregadas: mismo esquema que las Int., pero no intervienen como Int. */
+export async function clearNotaColumna(
+  materiaId: number, anioLectivo: number, cuatri: CuatriInt, id: string,
+): Promise<number> {
+  await saveSettings({ [claveNotaColumna(materiaId, anioLectivo, cuatri, id)]: "{}" });
+  const dest = cuatri === 1 ? _notas1 : _notas2;
+  const n = Object.keys(dest[id] ?? {}).length;
+  delete dest[id];
+  return n;
+}
+
+export async function saveNotaColumna(
+  materiaId: number, anioLectivo: number, cuatri: CuatriInt, id: string, alumnoId: number, valor: number | null,
+): Promise<void> {
+  const clave = claveNotaColumna(materiaId, anioLectivo, cuatri, id);
+  const settings = await getSettings();
+  const map = parseNotasExtras(settings[clave]);
+  if (valor === null) delete map[alumnoId];
+  else map[alumnoId] = valor;
+  await saveSettings({ [clave]: serializeNotasExtras(map) });
+  (cuatri === 1 ? _notas1 : _notas2)[id] = map;
 }
 
 /* Backup */
