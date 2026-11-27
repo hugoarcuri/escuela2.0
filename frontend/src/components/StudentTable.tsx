@@ -266,7 +266,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
             config={config}
             nameWidth={nameWidth}
             onRename={renombrar}
-            onOpenColumns={() => setColumnsOpen(true)}
+            onOpenColumns={() => setModalMode("columnas")}
           />
           <tbody>
             {sorted.map((a, idx) => {
