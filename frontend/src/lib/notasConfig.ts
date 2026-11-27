@@ -125,9 +125,17 @@ export function serializeNotasConfig(config: NotasConfig): string {
 }
 
 export function labelDe(config: NotasConfig, campo: string): string {
-  return config.labels[campo]
-    || LABELS_DEFAULT[campo as CampoNota]
-    || (esIdNota(campo) ? labelNota(campo) : esIdInt(campo) ? labelInt(campo) : campo);
+  if (config.labels[campo]) return config.labels[campo];
+  if (LABELS_DEFAULT[campo as CampoNota]) return LABELS_DEFAULT[campo as CampoNota];
+  if (esIdNota(campo)) {
+    const i1 = config.notas1.indexOf(campo);
+    if (i1 >= 0) return `N ${config.campos1.length + i1 + 1}`;
+    const i2 = config.notas2.indexOf(campo);
+    if (i2 >= 0) return `N ${config.campos1.length + config.campos2.length + i2 + 1}`;
+    return labelNota(campo);
+  }
+  if (esIdInt(campo)) return labelInt(campo);
+  return campo;
 }
 
 /** Primer campo libre: ni activo en este cuatrimestre ni usado en el otro. */
