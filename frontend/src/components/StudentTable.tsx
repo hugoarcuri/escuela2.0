@@ -5,7 +5,7 @@ import {
   getNotasConfig, saveIntensificacion, saveIntensificacionColumna, saveNotaColumna,
   saveNotasConfig, setAnchoNombre, setMostrarNotasAsistencia,
 } from "../api";
-import { anchoNombre, labelDe, defaultNotasConfig } from "../lib/notasConfig";
+import { anchoNombre, labelDe, defaultNotasConfig, reservaNotas } from "../lib/notasConfig";
 import type { CampoNota, NotasConfig } from "../lib/notasConfig";
 import type { CuatriInt } from "../lib/intensificacion";
 import TableHeader from "./table/TableHeader";
@@ -127,6 +127,8 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
 
   const promedioCol = (campo: string): number | null => promedioDe(filtered.map(a => numeroEditable(a, campo as CampoEditable)));
   const promedioGeneral = promedioDe(filtered.map(a => a.notaFinal));
+  const espacio1 = reservaNotas(config, 1);
+  const espacio2 = reservaNotas(config, 2);
   const camposOrden: CampoEditable[] = [
     ...config.campos1,
     ...config.notas1.map(id => `nota1:${id}` as CampoNotaConfig),
@@ -286,6 +288,10 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
     return <td key={key} className="px-1.5 py-1" style={{ ...footStyle, ...extra, color: valor !== null ? colorNota(valor) : "var(--text-secondary)" }}>{valor ?? ""}</td>;
   }
 
+  function celdaEspacio(key: string, ancho: number) {
+    return <td key={key} style={{ ...footStyle, width: ancho, minWidth: ancho, padding: 0, backgroundColor: "var(--bg-secondary)" }}></td>;
+  }
+
   const footer: React.ReactNode[] = [
     <td key="check" className="px-1.5 py-1" style={footStyle}></td>,
     <td key="prom" className="px-1.5 py-1" style={footStyle}>Prom</td>,
@@ -293,6 +299,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
   // Orden como la planilla RITE: notas, N.A, informe, promedio e Int. por cuatrimestre.
   config.campos1.forEach(c => footer.push(celdaPromedio(c, promedioCol(c))));
   config.notas1.forEach(id => footer.push(celdaPromedio(`nota1:${id}`, promedioCol(`nota1:${id}`))));
+  if (espacio1) footer.push(celdaEspacio("reserva1", espacio1));
   if (mostrarNA) footer.push(celdaPromedio("na1", promedioDe(filtered.map(a => a.notaAsistencia1))));
   footer.push(<td key="inf1" className="px-1.5 py-1" style={footStyle}></td>);
   footer.push(celdaPromedio("1c", promedioDe(filtered.map(a => a.nota1C))));
@@ -307,6 +314,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
     ...config.notas2.map(id => ({ key: `nota2:${id}`, valor: promedioCol(`nota2:${id}`) })),
   ];
   notas2Footer.forEach((n, i) => footer.push(celdaPromedio(n.key, n.valor, i === 0 ? divisor2 : undefined)));
+  if (espacio2) footer.push(celdaEspacio("reserva2", espacio2));
   if (mostrarNA) footer.push(celdaPromedio("na2", promedioDe(filtered.map(a => a.notaAsistencia2)), notas2Footer.length ? undefined : divisor2));
   footer.push(<td key="inf2" className="px-1.5 py-1" style={{ ...footStyle, ...(notas2Footer.length || mostrarNA ? {} : divisor2) }}></td>);
   footer.push(celdaPromedio("2c", promedioDe(filtered.map(a => a.nota2C))));
@@ -366,7 +374,8 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
       <div className="scroll-x" style={{ minHeight: 0 }}>
         <table style={{ borderCollapse: "separate", borderSpacing: 0, width: "auto", fontSize: "0.875rem",
           minWidth: nameWidth + (mostrarNA ? 600 : 530)
-            + (config.ints1.length + config.ints2.length + config.notas1.length + config.notas2.length) * 34 }}>
+            + (config.ints1.length + config.ints2.length + config.notas1.length + config.notas2.length) * 34
+            + reservaNotas(config, 1) + reservaNotas(config, 2) }}>
           <TableHeader
             allSelected={selected.size === sorted.length}
             onToggleAll={toggleAll}
@@ -469,6 +478,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                   </td>
                   {config.campos1.map(c => renderNotaCell(c, labelDe(config, c)))}
                   {config.notas1.map(id => renderNotaCell(`nota1:${id}` as CampoNotaConfig, labelDe(config, id)))}
+                  {espacio1 > 0 && <td style={{ ...cs, width: espacio1, minWidth: espacio1, padding: 0, backgroundColor: "var(--bg-secondary)" }} />}
                   {mostrarNA && <td className="text-center"
                     style={{ ...cs, color: a.notaAsistencia1 !== null ? colorNota(a.notaAsistencia1) : undefined, fontWeight: 600 }}
                     title="Nota de Asistencia 1°C">{a.notaAsistencia1 ?? ""}</td>}
@@ -487,6 +497,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                   {config.ints1.map(id => renderNotaCell(`int1:${id}` as CampoIntConfig,
                     `Intensificación 1°C · ${labelDe(config, id)}`, false, true))}
                   {notas2.map((c, i) => renderNotaCell(c.campo, c.label, divisorEnNota2 && i === 0))}
+                  {espacio2 > 0 && <td style={{ ...cs, width: espacio2, minWidth: espacio2, padding: 0, backgroundColor: "var(--bg-secondary)" }} />}
                   {mostrarNA && <td className="text-center"
                     style={{ ...cs, ...(divisorEnNA2 ? { borderLeft: "3px solid var(--accent)" } : {}), color: a.notaAsistencia2 !== null ? colorNota(a.notaAsistencia2) : undefined, fontWeight: 600 }}
                     title="Nota de Asistencia 2°C">{a.notaAsistencia2 ?? ""}</td>}

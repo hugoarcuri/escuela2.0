@@ -77,6 +77,15 @@ export function notasDe(config: NotasConfig, cuatri: 1 | 2): string[] {
     : [...config.campos2, ...config.notas2];
 }
 
+/** Espacio reservado antes de Inf: al agregar notas se va achicando en vez de correr la división. */
+export const RESERVA_NOTAS_POR_CUATRI = 3;
+export const ANCHO_COL_NOTA = 32;
+
+export function reservaNotas(config: NotasConfig, cuatri: 1 | 2): number {
+  const extras = cuatri === 1 ? config.notas1.length : config.notas2.length;
+  return Math.max(0, RESERVA_NOTAS_POR_CUATRI - extras) * ANCHO_COL_NOTA;
+}
+
 export function configClave(materiaId: number, anioLectivo: number): string {
   return `notasConfig_${materiaId}_${anioLectivo}`;
 }

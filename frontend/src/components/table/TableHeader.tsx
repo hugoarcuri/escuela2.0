@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { labelDe } from "../../lib/notasConfig";
+import { labelDe, reservaNotas } from "../../lib/notasConfig";
 import type { NotasConfig } from "../../lib/notasConfig";
 
 interface Props {
@@ -28,6 +28,7 @@ interface ColDef {
   tooltip: string;
   campo?: string;
   minW?: number;
+  w?: number;
   thickLeft?: boolean;
 }
 
@@ -82,16 +83,22 @@ export default function TableHeader({
     if (mostrarNA) na2.thickLeft = true;
     else inf2.thickLeft = true;
   }
+  const r1 = reservaNotas(config, 1);
+  const r2 = reservaNotas(config, 2);
+  const espacio1: ColDef[] = r1 ? [{ key: "reserva1", label: "", tooltip: "", w: r1, minW: r1 }] : [];
+  const espacio2: ColDef[] = r2 ? [{ key: "reserva2", label: "", tooltip: "", w: r2, minW: r2 }] : [];
   const cols: ColDef[] = [
     { key: "", label: "", tooltip: "", minW: 28 },
     { key: "Apellido y Nombre", label: "Apellido y Nombre", tooltip: "Arrastrá el borde para cambiar el ancho", minW: nameWidth },
     ...notaCols([...config.campos1, ...config.notas1]),
+    ...espacio1,
     ...(mostrarNA ? [naCol(1)] : []),
     { key: "Inf 1", label: "Inf", tooltip: TOOLTIPS["Inf 1"], minW: 30 },
     { key: "1°C", label: "1°C", tooltip: TOOLTIPS["1°C"], minW: 38 },
     { key: "Int. 1", label: "Int.", tooltip: TOOLTIPS["Int. 1"], minW: 28 },
     ...intCols(config.ints1, 1),
     ...notas2Cols,
+    ...espacio2,
     ...(mostrarNA ? [na2] : []),
     inf2,
     { key: "2°C", label: "2°C", tooltip: TOOLTIPS["2°C"], minW: 38 },
@@ -130,8 +137,8 @@ export default function TableHeader({
   };
   const thCheck: React.CSSProperties = { ...thBase, position: "sticky", left: 0, zIndex: 15 };
 
-  const bloque1 = config.campos1.length + config.notas1.length + (mostrarNA ? 1 : 0) + 2; // notas + N.A + Inf + promedio
-  const bloque2 = config.campos2.length + config.notas2.length + (mostrarNA ? 1 : 0) + 2;
+  const bloque1 = config.campos1.length + config.notas1.length + espacio1.length + (mostrarNA ? 1 : 0) + 2; // notas + espacio + N.A + Inf + promedio
+  const bloque2 = config.campos2.length + config.notas2.length + espacio2.length + (mostrarNA ? 1 : 0) + 2;
   const groups: GroupDef[] = [
     { label: "", colSpan: 2 },
     { label: "Primer cuatrimestre", colSpan: bloque1 },
@@ -198,6 +205,7 @@ export default function TableHeader({
           if (isCheck) style = thCheck;
           else if (isName) style = thName;
           else style = isLast ? thLast : thBase;
+          if (c.key.startsWith("reserva")) style = { ...style, backgroundColor: "var(--bg-secondary)" };
 
           return (
             <th key={c.key}
@@ -206,7 +214,8 @@ export default function TableHeader({
                 position: isCheck || isName ? style.position as any : "sticky",
                 top: isCheck || isName ? style.top as any : 26,
                 zIndex: isCheck ? 16 : isName ? 15 : 11,
-                minWidth: c.minW || 32,
+                minWidth: c.minW ?? 32,
+                width: c.w,
                 borderLeft: c.thickLeft ? "3px solid var(--accent)" : style.borderLeft,
               }}
               title={c.tooltip || undefined}>
