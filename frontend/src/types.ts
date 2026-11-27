@@ -1,3 +1,6 @@
+import { CAMPOS_1C, CAMPOS_2C, defaultNotasConfig } from "./lib/notasConfig";
+import type { CampoNota, NotasConfig } from "./lib/notasConfig";
+
 export interface Escuela {
   id: number; nombre: string; distrito?: string | null; telefono?: string | null;
 }
@@ -44,12 +47,12 @@ export interface Asistencia {
   fecha: string; estado: "P" | "A" | "T" | "Lic" | "F";
 }
 
-export function calcNota1C(a: { nota1: number | null; nota2: number | null; nota3: number | null }): number | null {
-  const nums = [a.nota1, a.nota2, a.nota3].filter((v): v is number => v !== null);
+export function calcNota1C(a: AlumnoDB, campos: CampoNota[] = CAMPOS_1C): number | null {
+  const nums = campos.map(c => a[c]).filter((v): v is number => v !== null);
   return nums.length > 0 ? Math.round((nums.reduce((s, v) => s + v, 0) / nums.length) * 100) / 100 : null;
 }
-export function calcNota2C(a: { nota4: number | null; nota5: number | null; nota6: number | null }): number | null {
-  const nums = [a.nota4, a.nota5, a.nota6].filter((v): v is number => v !== null);
+export function calcNota2C(a: AlumnoDB, campos: CampoNota[] = CAMPOS_2C): number | null {
+  const nums = campos.map(c => a[c]).filter((v): v is number => v !== null);
   return nums.length > 0 ? Math.round((nums.reduce((s, v) => s + v, 0) / nums.length) * 100) / 100 : null;
 }
 export function calcNotaFinal(n1c: number | null, n2c: number | null, notaFinalManual: number | null, modoManual: boolean): number | null {
@@ -68,9 +71,9 @@ export function calcInforme(notaC: number | null): string | null {
   if (notaC === null) return null;
   return notaC >= 7 ? "TEA" : "TEP";
 }
-export function mapAlumno(a: AlumnoDB, modoManual: boolean): Alumno {
-  const nota1C = calcNota1C(a);
-  const nota2C = calcNota2C(a);
+export function mapAlumno(a: AlumnoDB, modoManual: boolean, config: NotasConfig = defaultNotasConfig()): Alumno {
+  const nota1C = calcNota1C(a, config.campos1);
+  const nota2C = calcNota2C(a, config.campos2);
   const notaFinal = calcNotaFinal(nota1C, nota2C, a.notaFinalManual, modoManual);
   return {
     ...a,

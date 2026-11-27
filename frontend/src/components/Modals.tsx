@@ -14,7 +14,7 @@ export function useConfirm() {
   }
 
   const modal = state ? (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-0 md:p-4">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-0 md:p-4" onClick={e => e.stopPropagation()}>
       <div className="rounded-none md:rounded-xl shadow-xl w-full max-w-md p-4 md:p-6" style={{ backgroundColor: "var(--bg-card)" }}>
         <p className="text-sm mb-6" style={{ color: "var(--text-primary)" }}>{state.message}</p>
         <div className="flex justify-end gap-3">

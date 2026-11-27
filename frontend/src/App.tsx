@@ -169,7 +169,7 @@ export default function App() {
                   </div>
 
                   <div className="border-t" style={{ borderColor: "var(--border-color)" }}>
-                    <StudentTable alumnos={alumnos} onRefresh={loadAlumnos} onEdit={a => { setEditingAlumno(a); setFormOpen(true); }} materiaId={Number(materiaId)} />
+                    <StudentTable alumnos={alumnos} onRefresh={loadAlumnos} onEdit={a => { setEditingAlumno(a); setFormOpen(true); }} materiaId={Number(materiaId)} anioLectivo={anioLectivo} />
                   </div>
                 </Card>
               </div>

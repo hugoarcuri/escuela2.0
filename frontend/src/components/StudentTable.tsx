@@ -1,7 +1,10 @@
-import { useState, useRef, useCallback, useMemo } from "react";
+import { useState, useRef, useCallback, useMemo, useEffect } from "react";
 import type { Alumno } from "../types";
-import { batchUpdateAlumno, deleteAlumnosBulk } from "../api";
+import { batchUpdateAlumno, deleteAlumnosBulk, getNotasConfig, saveNotasConfig } from "../api";
+import { anchoNombre, labelDe, defaultNotasConfig, LABELS_DEFAULT } from "../lib/notasConfig";
+import type { CampoNota, NotasConfig } from "../lib/notasConfig";
 import TableHeader from "./table/TableHeader";
+import NotasColumnsModal from "./NotasColumnsModal";
 import { useConfirm } from "./Modals";
 
 interface Props {
@@ -9,9 +12,8 @@ interface Props {
   onRefresh: () => void;
   onEdit: (a: Alumno) => void;
   materiaId: number;
+  anioLectivo: number;
 }
-
-type CampoNota = "nota1" | "nota2" | "nota3" | "nota4" | "nota5" | "nota6";
 
 function colorNota(val: number | null): string {
   if (val === null) return "transparent";
@@ -27,22 +29,33 @@ function bgNota(val: number | null): string {
   return "color-mix(in srgb, var(--danger) 12%, transparent)";
 }
 
-const CAMPOS: CampoNota[] = ["nota1", "nota2", "nota3", "nota4", "nota5", "nota6"];
-
 function parseVal(s: string): number | null {
   const n = parseFloat(s);
   return isNaN(n) ? null : Math.round(n * 100) / 100;
 }
 
-export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId }: Props) {
+function promedioDe(vals: (number | null)[]): number | null {
+  const nums = vals.filter((v): v is number => v !== null);
+  return nums.length ? Math.round((nums.reduce((s, v) => s + v, 0) / nums.length) * 100) / 100 : null;
+}
+
+export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, anioLectivo }: Props) {
   const [editing, setEditing] = useState<{ alumnoId: number; campo: CampoNota | "observaciones" } | null>(null);
   const [editValue, setEditValue] = useState("");
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [savedMsg, setSavedMsg] = useState("");
-  const [filtro, setFiltro] = useState<string>("todos");
+  const [filtro, setFiltro] = useState("todos");
+  const [config, setConfig] = useState<NotasConfig>(defaultNotasConfig);
+  const [columnsOpen, setColumnsOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const savingRef = useRef(false);
   const { confirm, modal: confirmModal } = useConfirm();
+
+  useEffect(() => {
+    let cancelled = false;
+    void getNotasConfig(materiaId, anioLectivo).then(c => { if (!cancelled) setConfig(c); });
+    return () => { cancelled = true; };
+  }, [materiaId, anioLectivo]);
 
   const filtered = alumnos.filter(a => {
     if (filtro === "TEA") return a.informe1 === "TEA" || a.informe2 === "TEA";
@@ -52,13 +65,10 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId }: 
     return true;
   });
 
-  const promedioCol = (campo: CampoNota): number | null => {
-    const vals = filtered.map(a => a[campo]).filter((v): v is number => v !== null);
-    return vals.length ? Math.round((vals.reduce((s, v) => s + v, 0) / vals.length) * 100) / 100 : null;
-  };
-
-  const promediosFinales = filtered.map(a => a.notaFinal).filter((v): v is number => v !== null);
-  const promedioGeneral = promediosFinales.length ? Math.round((promediosFinales.reduce((s, v) => s + v, 0) / promediosFinales.length) * 100) / 100 : null;
+  const promedioCol = (campo: CampoNota): number | null => promedioDe(filtered.map(a => a[campo]));
+  const promedioGeneral = promedioDe(filtered.map(a => a.notaFinal));
+  const camposOrden: (CampoNota | "observaciones")[] = [...config.campos1, "observaciones", ...config.campos2];
+  const nameWidth = useMemo(() => anchoNombre(sortedSafe(alumnos)), [alumnos]);
 
   const mostrarMsg = useCallback((msg: string) => {
     setSavedMsg(msg);
@@ -94,20 +104,19 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId }: 
     if (e.key === "Enter" || e.key === "Tab") {
       e.preventDefault();
       saveEdit();
-      const campos: (CampoNota | "observaciones")[] = ["nota1", "nota2", "nota3", "observaciones", "nota4", "nota5", "nota6"];
-      const ci = campos.indexOf(campo);
+      const ci = camposOrden.indexOf(campo);
       const isShift = e.shiftKey;
-      if (e.key === "Enter" || (!isShift && ci < campos.length - 1)) {
+      if (e.key === "Enter" || (!isShift && ci < camposOrden.length - 1)) {
         const nextIdx = e.key === "Enter" ? Math.min(idx + 1, filtered.length - 1) : idx;
-        const nextCampo = e.key === "Enter" ? campos[0] : campos[ci + 1];
-        if (nextIdx < filtered.length) {
+        const nextCampo = e.key === "Enter" ? camposOrden[0] : camposOrden[ci + 1];
+        if (nextIdx < filtered.length && nextCampo) {
           const a = filtered[nextIdx];
           const val = nextCampo === "observaciones" ? (a.observaciones || "") : String(a[nextCampo] ?? "");
           startEdit(a.id, nextCampo, val);
         }
       } else if (isShift && ci > 0) {
         const a = filtered[idx];
-        const prevCampo = campos[ci - 1];
+        const prevCampo = camposOrden[ci - 1];
         const val = prevCampo === "observaciones" ? (a.observaciones || "") : String(a[prevCampo] ?? "");
         startEdit(a.id, prevCampo, val);
       }
@@ -160,18 +169,46 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId }: 
     }
   }
 
-  const sorted = useMemo(() => {
-    return [...filtered].sort((a, b) => {
-      if (a.recursante && !b.recursante) return 1;
-      if (!a.recursante && b.recursante) return -1;
-      return 0;
-    });
-  }, [filtered]);
+  async function renombrar(campo: CampoNota, valor: string) {
+    const texto = valor.trim().slice(0, 30);
+    const labels = { ...config.labels };
+    if (texto) labels[campo] = texto;
+    else delete labels[campo];
+    if (labelDe(config, campo) === (texto || LABELS_DEFAULT[campo])) return;
+    const next = { ...config, labels };
+    try {
+      await saveNotasConfig(materiaId, anioLectivo, next);
+      setConfig(next);
+    } catch { mostrarMsg("✗ Error al guardar el nombre"); }
+  }
+
+  const sorted = useMemo(() => sortedSafe(filtered), [filtered]);
 
   if (sorted.length === 0) return <><div className="empty-state">No hay alumnos</div>{confirmModal}</>;
 
   const cs: React.CSSProperties = { borderBottom: "1px solid var(--border-color)", borderRight: "1px solid var(--border-color)", color: "var(--text-primary)", padding: "6px 4px", fontSize: "0.75rem" };
   const csLast: React.CSSProperties = { borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)", padding: "6px 4px", fontSize: "0.75rem" };
+  const footStyle: React.CSSProperties = { ...cs, borderTop: "1px solid var(--border-color)", textAlign: "center", fontWeight: 600, fontSize: "0.75rem", color: "var(--text-secondary)" };
+
+  function celdaPromedio(key: string, valor: number | null, extra?: React.CSSProperties) {
+    return <td key={key} className="px-1.5 py-1" style={{ ...footStyle, ...extra, color: valor !== null ? colorNota(valor) : "var(--text-secondary)" }}>{valor ?? ""}</td>;
+  }
+
+  const footer: React.ReactNode[] = [
+    <td key="check" className="px-1.5 py-1" style={footStyle}></td>,
+    <td key="prom" className="px-1.5 py-1" style={footStyle}>Prom</td>,
+  ];
+  config.campos1.forEach(c => footer.push(celdaPromedio(c, promedioCol(c))));
+  footer.push(celdaPromedio("na1", promedioDe(filtered.map(a => a.notaAsistencia1))));
+  footer.push(<td key="inf1" className="px-1.5 py-1" style={footStyle}></td>);
+  footer.push(celdaPromedio("1c", promedioDe(filtered.map(a => a.nota1C))));
+  config.campos2.forEach((c, i) => footer.push(celdaPromedio(c, promedioCol(c), i === 0 ? { borderLeft: "3px solid var(--accent)" } : undefined)));
+  footer.push(celdaPromedio("na2", promedioDe(filtered.map(a => a.notaAsistencia2))));
+  footer.push(<td key="inf2" className="px-1.5 py-1" style={footStyle}></td>);
+  footer.push(celdaPromedio("2c", promedioDe(filtered.map(a => a.nota2C))));
+  footer.push(celdaPromedio("final", promedioGeneral));
+  footer.push(<td key="sit" className="px-1.5 py-1" style={footStyle}></td>);
+  footer.push(<td key="obs" className="px-1.5 py-1" style={{ ...footStyle, borderRight: "none" }}></td>);
 
   return (
     <div className="flex flex-col">
@@ -182,7 +219,6 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId }: 
         </div>
       )}
 
-      {/* Filter + Bulk actions bar */}
       <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 border-b shrink-0" style={{ borderColor: "var(--border-color)", minHeight: 36 }}>
         <select value={filtro} onChange={e => setFiltro(e.target.value)}
           className="input !w-auto !py-0.5 !text-xs !px-2">
@@ -192,6 +228,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId }: 
           <option value="aprobados">Aprobados</option>
           <option value="desaprobados">Desaprobados</option>
         </select>
+        <button onClick={() => setColumnsOpen(true)} className="btn btn-ghost btn-xs" title="Agregar o quitar columnas de notas">Columnas de notas</button>
         <span className="text-xs" style={{ color: "var(--text-secondary)" }}>{filtered.length} de {alumnos.length}</span>
         {selected.size > 0 && (
           <div className="flex items-center gap-2 ml-auto">
@@ -202,31 +239,41 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId }: 
         )}
       </div>
 
-      {/* Table wrapper for scroll */}
       <div className="scroll-x" style={{ minHeight: 0 }}>
-        <table className="w-full" style={{ borderCollapse: "separate", borderSpacing: 0, fontSize: "0.75rem", minWidth: 1000 }}>
-          <TableHeader allSelected={selected.size === sorted.length} onToggleAll={toggleAll} hasRows={sorted.length > 0} materiaId={materiaId} />
+        <table className="w-full" style={{ borderCollapse: "separate", borderSpacing: 0, fontSize: "0.75rem", minWidth: 900 + config.campos1.length * 30 + config.campos2.length * 30 }}>
+          <TableHeader
+            allSelected={selected.size === sorted.length}
+            onToggleAll={toggleAll}
+            hasRows={sorted.length > 0}
+            config={config}
+            nameWidth={nameWidth}
+            onRename={renombrar}
+            onOpenColumns={() => setColumnsOpen(true)}
+          />
           <tbody>
             {sorted.map((a, idx) => {
-            const isEditing = (campo: CampoNota | "observaciones") => editing?.alumnoId === a.id && editing?.campo === campo;
-  const stickyStyle: React.CSSProperties = {
-    position: "sticky", left: 36, zIndex: 2,
-    backgroundColor: "var(--bg-card)",
-    borderBottom: "1px solid var(--border-color)",
-    borderRight: "1px solid var(--border-color)",
-    color: "var(--text-primary)",
-    fontSize: "0.8125rem",
-    whiteSpace: "nowrap",
-    padding: "6px 4px",
-  };
-  const stickyCheckStyle: React.CSSProperties = {
-    position: "sticky", left: 0, zIndex: 2,
-    backgroundColor: "var(--bg-card)",
-    borderBottom: "1px solid var(--border-color)",
-    borderRight: "1px solid var(--border-color)",
-    color: "var(--text-primary)",
-    padding: "6px 4px",
-  };
+              const isEditing = (campo: CampoNota | "observaciones") => editing?.alumnoId === a.id && editing?.campo === campo;
+              const stickyStyle: React.CSSProperties = {
+                position: "sticky", left: 36, zIndex: 2,
+                width: nameWidth, minWidth: nameWidth, maxWidth: nameWidth,
+                backgroundColor: "var(--bg-card)",
+                borderBottom: "1px solid var(--border-color)",
+                borderRight: "1px solid var(--border-color)",
+                color: "var(--text-primary)",
+                fontSize: "0.8125rem",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                padding: "6px 4px",
+              };
+              const stickyCheckStyle: React.CSSProperties = {
+                position: "sticky", left: 0, zIndex: 2,
+                backgroundColor: "var(--bg-card)",
+                borderBottom: "1px solid var(--border-color)",
+                borderRight: "1px solid var(--border-color)",
+                color: "var(--text-primary)",
+                padding: "6px 4px",
+              };
 
               function renderNotaCell(campo: CampoNota, thickLeft?: boolean) {
                 const val = a[campo];
@@ -248,7 +295,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId }: 
                   <td className="text-center cursor-pointer"
                     style={{ ...cs, ...thickBorder, color: val !== null ? colorNota(val) : undefined, backgroundColor: bgNota(val), fontSize: "0.8125rem", fontWeight: 600 }}
                     onClick={() => startEdit(a.id, campo, String(val ?? ""))}
-                    title="Clic para editar">
+                    title={`${labelDe(config, campo)} · clic para editar`}>
                     {val ?? ""}
                   </td>
                 );
@@ -262,8 +309,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId }: 
                   <td className="text-center" style={stickyCheckStyle}>
                     <input type="checkbox" checked={selected.has(a.id)} onChange={() => toggleSelect(a.id)} />
                   </td>
-                  <td className="font-medium" style={stickyStyle}
-                    onClick={() => onEdit(a)}>
+                  <td className="font-medium" style={stickyStyle} onClick={() => onEdit(a)} title={a.apellidoNombre}>
                     <button onClick={e => { e.stopPropagation(); toggleRecursante(a.id, !a.recursante); }}
                       className="inline-flex items-center justify-center w-5 h-5 md:w-4 md:h-4 mr-1.5 rounded text-[10px] md:text-[9px] font-bold transition-all duration-150 hover:scale-110 active:scale-95"
                       style={{
@@ -277,11 +323,9 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId }: 
                         lineHeight: 1,
                       }}
                       title={a.recursante ? "Quitar recursante" : "Marcar recursante"}>R</button>
-                    <span className="cursor-pointer">{a.apellidoNombre}</span>
+                    <span>{a.apellidoNombre}</span>
                   </td>
-                  {renderNotaCell("nota1")}
-                  {renderNotaCell("nota2")}
-                  {renderNotaCell("nota3")}
+                  {config.campos1.map(c => renderNotaCell(c))}
                   <td className="text-center cursor-pointer"
                     style={{ ...cs, color: a.notaAsistencia1 !== null ? colorNota(a.notaAsistencia1) : undefined, fontWeight: 600 }}
                     title="Nota de Asistencia 1°C">{a.notaAsistencia1 ?? ""}</td>
@@ -292,9 +336,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId }: 
                     }}>{a.informe1}</span>}
                   </td>
                   <td className="text-center font-bold" style={{ ...cs, color: a.nota1C !== null ? (a.nota1C >= 7 ? "#2563eb" : "var(--success)") : undefined }}>{a.nota1C ?? ""}</td>
-                  {renderNotaCell("nota4", true)}
-                  {renderNotaCell("nota5")}
-                  {renderNotaCell("nota6")}
+                  {config.campos2.map((c, i) => renderNotaCell(c, i === 0))}
                   <td className="text-center cursor-pointer"
                     style={{ ...cs, color: a.notaAsistencia2 !== null ? colorNota(a.notaAsistencia2) : undefined, fontWeight: 600 }}
                     title="Nota de Asistencia 2°C">{a.notaAsistencia2 ?? ""}</td>
@@ -337,65 +379,34 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId }: 
               );
             })}
           </tbody>
-          {/* Averages row */}
           <tfoot>
-            <tr style={{ backgroundColor: "var(--bg-secondary)" }}>
-              <td className="px-1.5 py-1 border-t font-semibold text-xs" style={cs}></td>
-              <td className="px-1.5 py-1 border-t font-semibold text-xs" style={cs}>Prom</td>
-              {CAMPOS.map(c => {
-                const p = promedioCol(c);
-                return <td key={c} className="px-1.5 py-1 border-t text-center font-semibold text-xs" style={{ ...cs, color: p !== null ? colorNota(p) : "var(--text-secondary)" }}>{p ?? ""}</td>;
-              })}
-              {(() => {
-                const na1 = filtered.map(a => a.notaAsistencia1).filter((v): v is number => v !== null);
-                const p = na1.length ? Math.round((na1.reduce((s, v) => s + v, 0) / na1.length) * 100) / 100 : null;
-                return <td className="px-1.5 py-1 border-t text-center font-semibold text-xs" style={{ ...cs, color: p !== null ? colorNota(p) : "var(--text-secondary)" }}>{p ?? ""}</td>;
-              })()}
-              <td className="px-1.5 py-1 border-t" style={cs}></td>
-              {(() => {
-                const vals1C = filtered.map(a => a.nota1C).filter((v): v is number => v !== null);
-                const p1C = vals1C.length ? Math.round((vals1C.reduce((s, v) => s + v, 0) / vals1C.length) * 100) / 100 : null;
-                return <td className="px-1.5 py-1 border-t text-center font-semibold text-xs" style={{ ...cs, color: p1C !== null ? (p1C >= 7 ? "#2563eb" : "var(--success)") : "var(--text-secondary)" }}>{p1C ?? ""}</td>;
-              })()}
-              {(() => {
-                const p = promedioCol("nota4");
-                return <td className="px-1.5 py-1 border-t text-center font-semibold text-xs" style={{ ...cs, borderLeft: "3px solid var(--accent)", color: p !== null ? colorNota(p) : "var(--text-secondary)" }}>{p ?? ""}</td>;
-              })()}
-              {(() => {
-                const p = promedioCol("nota5");
-                return <td className="px-1.5 py-1 border-t text-center font-semibold text-xs" style={{ ...cs, color: p !== null ? colorNota(p) : "var(--text-secondary)" }}>{p ?? ""}</td>;
-              })()}
-              {(() => {
-                const p = promedioCol("nota6");
-                return <td className="px-1.5 py-1 border-t text-center font-semibold text-xs" style={{ ...cs, color: p !== null ? colorNota(p) : "var(--text-secondary)" }}>{p ?? ""}</td>;
-              })()}
-              <td className="px-1.5 py-1 border-t" style={cs}></td>
-              {(() => {
-                const na2 = filtered.map(a => a.notaAsistencia2).filter((v): v is number => v !== null);
-                const p = na2.length ? Math.round((na2.reduce((s, v) => s + v, 0) / na2.length) * 100) / 100 : null;
-                return <td className="px-1.5 py-1 border-t text-center font-semibold text-xs" style={{ ...cs, color: p !== null ? colorNota(p) : "var(--text-secondary)" }}>{p ?? ""}</td>;
-              })()}
-              {(() => {
-                const vals2C = filtered.map(a => a.nota2C).filter((v): v is number => v !== null);
-                const p2C = vals2C.length ? Math.round((vals2C.reduce((s, v) => s + v, 0) / vals2C.length) * 100) / 100 : null;
-                return <td className="px-1.5 py-1 border-t text-center font-semibold text-xs" style={{ ...cs, color: p2C !== null ? (p2C >= 7 ? "#2563eb" : "var(--success)") : "var(--text-secondary)" }}>{p2C ?? ""}</td>;
-              })()}
-              <td className="px-1.5 py-1 border-t text-center font-bold text-xs" style={{
-                ...cs,
-                color: promedioGeneral !== null ? (promedioGeneral >= 7 ? "var(--success)" : promedioGeneral >= 4 ? "var(--warning)" : "var(--danger)") : undefined,
-              }}>{promedioGeneral ?? ""}</td>
-              <td className="px-1.5 py-1 border-t" style={cs}></td>
-              <td className="px-1.5 py-1 border-t" style={csLast}></td>
-            </tr>
+            <tr style={{ backgroundColor: "var(--bg-secondary)" }}>{footer}</tr>
           </tfoot>
         </table>
       </div>
 
-      {/* Footer */}
       <div className="px-3 py-1 text-xs border-t shrink-0" style={{ color: "var(--text-secondary)", borderColor: "var(--border-color)" }}>
         {filtered.length} alumno{filtered.length !== 1 ? "s" : ""} · Clic en celda para editar · Enter/Tab siguiente · Esc cancelar
       </div>
+      {columnsOpen && (
+        <NotasColumnsModal
+          materiaId={materiaId}
+          anioLectivo={anioLectivo}
+          config={config}
+          onChange={setConfig}
+          onColumnRemoved={onRefresh}
+          onClose={() => setColumnsOpen(false)}
+        />
+      )}
       {confirmModal}
     </div>
   );
+}
+
+function sortedSafe(alumnos: Alumno[]): Alumno[] {
+  return [...alumnos].sort((a, b) => {
+    if (a.recursante && !b.recursante) return 1;
+    if (!a.recursante && b.recursante) return -1;
+    return 0;
+  });
 }

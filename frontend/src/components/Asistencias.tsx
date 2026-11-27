@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import type { Alumno, Asistencia } from "../types";
+import { anchoNombre } from "../lib/notasConfig";
 import { getAsistenciasDelMes, getAsistenciasDelAnio, saveAsistenciasBatch } from "../api";
 import { supabase } from "../supabase";
 import { aniosLectivos, esEstadoPresente, fechasDeCursada, hoyISO, mesDeFecha } from "../lib/fechas";
@@ -66,6 +67,7 @@ export default function Asistencias({ alumnos, materiaId, dia }: Props) {
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; alumnoId: number; fecha: string } | null>(null);
   const [detailModal, setDetailModal] = useState<{ alumnoId: number; fecha: string } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const nameWidth = anchoNombre(alumnos);
 
   const CUATRIMESTRE_MESES: Record<1 | 2, number[]> = { 1: [3, 4, 5, 6, 7], 2: [8, 9, 10, 11, 12] };
   const CUATRIMESTRE_LABELS: Record<1 | 2, string> = { 1: "1er Cuatrimestre (Mar-Jul)", 2: "2do Cuatrimestre (Ago-Dic)" };
@@ -380,7 +382,7 @@ export default function Asistencias({ alumnos, materiaId, dia }: Props) {
           <thead>
             <tr>
               <th className="px-2 py-1.5 text-left font-medium uppercase tracking-wider border-b sticky top-0 z-10"
-                style={{ ...thStyle, minWidth: 110, position: "sticky", left: 0, zIndex: 10, fontSize: "0.75rem" }}>Alumno</th>
+                style={{ ...thStyle, minWidth: nameWidth, width: nameWidth, maxWidth: nameWidth, position: "sticky", left: 0, zIndex: 10, fontSize: "0.75rem" }}>Alumno</th>
               {vista === "dia" && (
                 <th className="px-2 py-1.5 text-center font-medium uppercase tracking-wider border-b sticky top-0 z-10"
                   style={{ ...thStyle, minWidth: 65 }}>
@@ -466,8 +468,13 @@ export default function Asistencias({ alumnos, materiaId, dia }: Props) {
                 <tr key={a.id} className="transition-colors" style={{ borderColor: "var(--border-color)" }}
                   onMouseOver={e => { e.currentTarget.style.backgroundColor = "var(--hover-bg)"; }}
                   onMouseOut={e => { e.currentTarget.style.backgroundColor = "transparent"; }}>
-                  <td className="px-1.5 md:px-2 py-1 font-medium border-b text-[11px] md:text-sm sticky left-0 z-5 truncate max-w-[110px]"
-                    style={{ borderColor: "var(--border-color)", color: "var(--text-primary)", backgroundColor: "var(--bg-card)", position: "sticky", left: 0 }}>
+                  <td className="px-1.5 md:px-2 py-1 font-medium border-b text-[11px] md:text-sm sticky left-0 z-5"
+                    title={a.apellidoNombre}
+                    style={{
+                      borderColor: "var(--border-color)", color: "var(--text-primary)", backgroundColor: "var(--bg-card)",
+                      position: "sticky", left: 0, width: nameWidth, minWidth: nameWidth, maxWidth: nameWidth,
+                      whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+                    }}>
                     {a.apellidoNombre}
                   </td>
                   {vista === "dia" && (

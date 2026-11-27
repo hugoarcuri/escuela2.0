@@ -2,6 +2,8 @@ import { supabase } from "./supabase";
 import type { Escuela, Curso, Materia, Alumno, AlumnoDB, EscuelaFormData, CursoFormData, MateriaFormData, FormLink, Asistencia, AgendaItem } from "./types";
 import { mapAlumno } from "./types";
 import { esEstadoPresente, fechaISO, fechasDeCursada, mesDeFecha } from "./lib/fechas";
+import { configClave, defaultNotasConfig, parseNotasConfig, serializeNotasConfig } from "./lib/notasConfig";
+import type { CampoNota, NotasConfig } from "./lib/notasConfig";
 
 /* Escuelas */
 export async function getEscuelas(): Promise<Escuela[]> {
@@ -76,32 +78,36 @@ export async function deleteMateria(id: number): Promise<void> {
 
 /* Alumnos */
 let _notaFinalMode = "auto";
+let _notasConfig: NotasConfig = defaultNotasConfig();
 export function setNotaFinalMode(m: string) { _notaFinalMode = m; }
 
 export async function getAlumnos(params: { escuelaId: number; cursoId: number; materiaId: number; anioLectivo?: number; search?: string; filtro?: string }): Promise<Alumno[]> {
+  const config = await getNotasConfig(params.materiaId, params.anioLectivo ?? 0);
   let q = supabase.from("alumnos").select("*").eq("escuelaId", params.escuelaId).eq("cursoId", params.cursoId).eq("materiaId", params.materiaId);
   if (params.anioLectivo) q = q.eq("anioLectivo", params.anioLectivo);
   if (params.search) q = q.ilike("apellidoNombre", `%${params.search}%`);
-  if (params.filtro === "sin-nota") q = q.is("nota1", null).is("nota2", null).is("nota3", null);
+  if (params.filtro === "sin-nota") {
+    for (const campo of [...config.campos1, ...config.campos2]) q = q.is(campo, null);
+  }
   q = q.order("apellidoNombre");
   const { data, error } = await q;
   if (error) throw error;
-  return (data ?? []).map((a: AlumnoDB) => mapAlumno(a, _notaFinalMode === "manual"));
+  return (data ?? []).map((a: AlumnoDB) => mapAlumno(a, _notaFinalMode === "manual", config));
 }
 export async function createAlumno(alumno: Partial<AlumnoDB>): Promise<Alumno> {
   const { data, error } = await supabase.from("alumnos").insert(alumno).select().single();
   if (error) throw error;
-  return mapAlumno(data, _notaFinalMode === "manual");
+  return mapAlumno(data, _notaFinalMode === "manual", _notasConfig);
 }
 export async function updateAlumno(id: number, alumno: Partial<AlumnoDB>): Promise<Alumno> {
   const { data, error } = await supabase.from("alumnos").update(alumno).eq("id", id).select().single();
   if (error) throw error;
-  return mapAlumno(data, _notaFinalMode === "manual");
+  return mapAlumno(data, _notaFinalMode === "manual", _notasConfig);
 }
 export async function batchUpdateAlumno(id: number, updates: any): Promise<Alumno> {
   const { data, error } = await supabase.from("alumnos").update(updates).eq("id", id).select().single();
   if (error) throw error;
-  return mapAlumno(data, _notaFinalMode === "manual");
+  return mapAlumno(data, _notaFinalMode === "manual", _notasConfig);
 }
 export async function deleteAlumno(id: number): Promise<void> {
   const { error } = await supabase.from("alumnos").delete().eq("id", id);
@@ -137,6 +143,32 @@ export async function saveSettings(s: Record<string, string>): Promise<void> {
     const { error } = await supabase.from("settings").upsert({ clave, valor }, { onConflict: "clave" });
     if (error) throw error;
   }
+}
+
+/* Columnas de notas (por materia y año lectivo) */
+export async function getNotasConfig(materiaId: number, anioLectivo: number): Promise<NotasConfig> {
+  const settings = await getSettings();
+  const config = parseNotasConfig(settings[configClave(materiaId, anioLectivo)]);
+  _notasConfig = config;
+  return config;
+}
+export async function saveNotasConfig(materiaId: number, anioLectivo: number, config: NotasConfig): Promise<void> {
+  await saveSettings({ [configClave(materiaId, anioLectivo)]: serializeNotasConfig(config) });
+  _notasConfig = config;
+}
+/** Quita una columna: borra las notas de ese campo en la materia/año indicados. */
+export async function clearNotaColumn(materiaId: number, anioLectivo: number, campo: CampoNota): Promise<number> {
+  const { data, error } = await supabase.from("alumnos")
+    .select(`id, ${campo}`)
+    .eq("materiaId", materiaId)
+    .eq("anioLectivo", anioLectivo);
+  if (error) throw error;
+  const ids = (data ?? []).filter((r: any) => r[campo] !== null).map((r: any) => r.id);
+  if (ids.length) {
+    const { error: updateError } = await supabase.from("alumnos").update({ [campo]: null }).in("id", ids);
+    if (updateError) throw updateError;
+  }
+  return ids.length;
 }
 
 /* Backup */
