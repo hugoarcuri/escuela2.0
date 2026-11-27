@@ -14,14 +14,11 @@ interface Props {
   onNameWidthCommit: (ancho: number | null) => void;
   onRename: (campo: string, valor: string) => void;
   onOpenColumns: () => void;
-  onAddNota: (cuatri: 1 | 2) => void;
-  onAddInt: (cuatri: 1 | 2) => void;
 }
 
 interface GroupDef {
   label: string;
   colSpan: number;
-  cuatri?: 1 | 2;
   thickLeft?: boolean;
 }
 
@@ -52,7 +49,7 @@ const limitar = (n: number) => Math.max(120, Math.min(600, Math.round(n)));
 
 export default function TableHeader({
   allSelected, onToggleAll, hasRows, config, nameWidth, autoNameWidth, mostrarNA,
-  onNameWidthChange, onNameWidthCommit, onRename, onOpenColumns, onAddNota, onAddInt,
+  onNameWidthChange, onNameWidthCommit, onRename, onOpenColumns,
 }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -128,9 +125,9 @@ export default function TableHeader({
   const bloque2 = config.campos2.length + config.notas2.length + (mostrarNA ? 1 : 0) + 2;
   const groups: GroupDef[] = [
     { label: "", colSpan: 2 },
-    { label: "Primer cuatrimestre", colSpan: bloque1, cuatri: 1 },
+    { label: "Primer cuatrimestre", colSpan: bloque1 },
     { label: "Intensificación", colSpan: 1 + config.ints1.length },
-    { label: "Segundo cuatrimestre", colSpan: bloque2, cuatri: 2, thickLeft: true },
+    { label: "Segundo cuatrimestre", colSpan: bloque2, thickLeft: true },
     { label: "Intensificación", colSpan: 1 + config.ints2.length },
     { label: "Calificación final", colSpan: 3 },
   ];
@@ -167,13 +164,6 @@ export default function TableHeader({
       <tr>
         {groups.map((g, gi) => {
           const isLast = gi === groups.length - 1;
-          const cuatri = g.cuatri;
-          const boton: React.CSSProperties = {
-            background: "var(--bg-card)", color: "var(--accent)",
-            border: "1px solid var(--border-color)", borderRadius: 4,
-            fontSize: "0.62rem", fontWeight: 700, lineHeight: 1,
-            padding: "1px 3px", cursor: "pointer",
-          };
           return (
             <th key={gi} colSpan={g.colSpan}
               style={{
@@ -182,18 +172,8 @@ export default function TableHeader({
                 borderLeft: g.thickLeft ? "3px solid var(--accent)" : undefined,
               }}>
               {g.label ? (
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 4, justifyContent: "center" }}>
-                  <span onClick={onOpenColumns} style={{ cursor: "pointer" }} title="Renombrar o quitar columnas">
-                    {g.label}
-                  </span>
-                  {cuatri && (
-                    <>
-                      <button type="button" style={boton} onClick={() => onAddNota(cuatri)}
-                        title={`Agregar nota al ${cuatri === 1 ? "primer" : "segundo"} cuatrimestre`}>+ Nota</button>
-                      <button type="button" style={boton} onClick={() => onAddInt(cuatri)}
-                        title={`Agregar Int. al ${cuatri === 1 ? "primer" : "segundo"} cuatrimestre`}>+ Int.</button>
-                    </>
-                  )}
+                <span onClick={onOpenColumns} style={{ cursor: "pointer" }} title="Renombrar o quitar columnas">
+                  {g.label}
                 </span>
               ) : null}
             </th>

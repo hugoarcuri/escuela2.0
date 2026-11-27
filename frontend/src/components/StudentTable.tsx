@@ -5,11 +5,12 @@ import {
   getNotasConfig, saveIntensificacion, saveIntensificacionColumna, saveNotaColumna,
   saveNotasConfig, setAnchoNombre, setMostrarNotasAsistencia,
 } from "../api";
-import { anchoNombre, labelDe, defaultNotasConfig, siguienteIdInt, siguienteIdNota } from "../lib/notasConfig";
+import { anchoNombre, labelDe, defaultNotasConfig } from "../lib/notasConfig";
 import type { CampoNota, NotasConfig } from "../lib/notasConfig";
 import type { CuatriInt } from "../lib/intensificacion";
 import TableHeader from "./table/TableHeader";
 import NotasColumnsModal from "./NotasColumnsModal";
+import ColumnasToolbar from "./ColumnasToolbar";
 import BorrarNotasMenu from "./BorrarNotasMenu";
 import { useConfirm } from "./Modals";
 
@@ -273,25 +274,6 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
     }
   }
 
-  /** Agregá una columna directamente desde el encabezado del cuatrimestre. */
-  async function agregarColumna(tipo: "nota" | "int", cuatri: CuatriInt) {
-    const activos = tipo === "nota"
-      ? (cuatri === 1 ? config.notas1 : config.notas2)
-      : (cuatri === 1 ? config.ints1 : config.ints2);
-    const id = tipo === "nota" ? siguienteIdNota(activos) : siguienteIdInt(activos);
-    if (!id) return;
-    const key = tipo === "nota"
-      ? (cuatri === 1 ? "notas1" : "notas2")
-      : (cuatri === 1 ? "ints1" : "ints2");
-    const next = { ...config, [key]: [...activos, id] };
-    try {
-      await saveNotasConfig(materiaId, anioLectivo, next);
-      setConfig(next);
-      onRefresh();
-      mostrarMsg(`✓ ${tipo === "nota" ? "Nota" : "Int."} agregada`);
-    } catch { mostrarMsg("✗ Error al agregar la columna"); }
-  }
-
   const sorted = useMemo(() => sortedSafe(filtered), [filtered]);
 
   if (sorted.length === 0) return <><div className="empty-state">No hay alumnos</div>{confirmModal}</>;
@@ -354,6 +336,13 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
         <label className="flex items-center gap-1 text-xs cursor-pointer" title="Mostrar u ocultar N.A (los valores no se borran)">
           <input type="checkbox" checked={mostrarNA} onChange={e => void toggleNA(e.target.checked)} /> N.A
         </label>
+        <ColumnasToolbar
+          materiaId={materiaId}
+          anioLectivo={anioLectivo}
+          config={config}
+          onChange={next => { setConfig(next); onRefresh(); }}
+          onDone={msg => { mostrarMsg(msg); onRefresh(); }}
+        />
         <BorrarNotasMenu
           materiaId={materiaId}
           anioLectivo={anioLectivo}
@@ -386,8 +375,6 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
             onNameWidthCommit={ancho => void setAnchoNombre("alumnos", ancho).catch(() => mostrarMsg("✗ Error al guardar el ancho"))}
             onRename={renombrar}
             onOpenColumns={() => setColumnsOpen(true)}
-            onAddNota={cuatri => void agregarColumna("nota", cuatri)}
-            onAddInt={cuatri => void agregarColumna("int", cuatri)}
           />
           <tbody>
             {sorted.map((a, idx) => {
@@ -551,8 +538,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
           materiaId={materiaId}
           anioLectivo={anioLectivo}
           config={config}
-          onChange={setConfig}
-          onDataCleared={onRefresh}
+          onChange={next => { setConfig(next); onRefresh(); }}
           onClose={() => setColumnsOpen(false)}
         />
       )}
