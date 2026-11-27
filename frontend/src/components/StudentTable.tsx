@@ -1,6 +1,9 @@
 import { useState, useRef, useCallback, useMemo, useEffect } from "react";
 import type { Alumno } from "../types";
-import { batchUpdateAlumno, deleteAlumnosBulk, getNotasConfig, saveIntensificacion, saveNotasConfig } from "../api";
+import {
+  batchUpdateAlumno, deleteAlumnosBulk, getMostrarNotasAsistencia, getNotasConfig,
+  saveIntensificacion, saveNotasConfig, setMostrarNotasAsistencia,
+} from "../api";
 import { anchoNombre, labelDe, defaultNotasConfig, LABELS_DEFAULT } from "../lib/notasConfig";
 import type { CampoNota, NotasConfig } from "../lib/notasConfig";
 import type { CuatriInt } from "../lib/intensificacion";
@@ -60,6 +63,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
   const [savedMsg, setSavedMsg] = useState("");
   const [filtro, setFiltro] = useState("todos");
   const [config, setConfig] = useState<NotasConfig>(defaultNotasConfig);
+  const [mostrarNA, setMostrarNA] = useState(true);
   const [columnsOpen, setColumnsOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const savingRef = useRef(false);
@@ -70,6 +74,12 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
     void getNotasConfig(materiaId, anioLectivo).then(c => { if (!cancelled) setConfig(c); });
     return () => { cancelled = true; };
   }, [materiaId, anioLectivo]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getMostrarNotasAsistencia().then(v => { if (!cancelled) setMostrarNA(v); });
+    return () => { cancelled = true; };
+  }, []);
 
   const filtered = alumnos.filter(a => {
     if (filtro === "TEA") return a.informe1 === "TEA" || a.informe2 === "TEA";
@@ -198,12 +208,23 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
     } catch { mostrarMsg("✗ Error al guardar el nombre"); }
   }
 
+  async function toggleNA(val: boolean) {
+    setMostrarNA(val);
+    try {
+      await setMostrarNotasAsistencia(val);
+      mostrarMsg(val ? "✓ N.A visibles" : "✓ N.A ocultas");
+    } catch {
+      setMostrarNA(!val);
+      mostrarMsg("✗ Error al guardar la preferencia");
+    }
+  }
+
   const sorted = useMemo(() => sortedSafe(filtered), [filtered]);
 
   if (sorted.length === 0) return <><div className="empty-state">No hay alumnos</div>{confirmModal}</>;
 
-  const cs: React.CSSProperties = { borderBottom: "1px solid var(--border-color)", borderRight: "1px solid var(--border-color)", color: "var(--text-primary)", padding: "6px 4px", fontSize: "0.75rem" };
-  const csLast: React.CSSProperties = { borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)", padding: "6px 4px", fontSize: "0.75rem" };
+  const cs: React.CSSProperties = { borderBottom: "1px solid var(--border-color)", borderRight: "1px solid var(--border-color)", color: "var(--text-primary)", padding: "4px 2px", fontSize: "0.75rem" };
+  const csLast: React.CSSProperties = { borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)", padding: "4px 2px", fontSize: "0.75rem" };
   const footStyle: React.CSSProperties = { ...cs, borderTop: "1px solid var(--border-color)", textAlign: "center", fontWeight: 600, fontSize: "0.75rem", color: "var(--text-secondary)" };
 
   function celdaPromedio(key: string, valor: number | null, extra?: React.CSSProperties) {
@@ -215,12 +236,12 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
     <td key="prom" className="px-1.5 py-1" style={footStyle}>Prom</td>,
   ];
   config.campos1.forEach(c => footer.push(celdaPromedio(c, promedioCol(c))));
-  footer.push(celdaPromedio("na1", promedioDe(filtered.map(a => a.notaAsistencia1))));
+  if (mostrarNA) footer.push(celdaPromedio("na1", promedioDe(filtered.map(a => a.notaAsistencia1))));
   footer.push(<td key="inf1" className="px-1.5 py-1" style={footStyle}></td>);
   footer.push(<td key="int1" className="px-1.5 py-1" style={footStyle} title="Intensificación 1°C"></td>);
   footer.push(celdaPromedio("1c", promedioDe(filtered.map(a => a.nota1C))));
   config.campos2.forEach((c, i) => footer.push(celdaPromedio(c, promedioCol(c), i === 0 ? { borderLeft: "3px solid var(--accent)" } : undefined)));
-  footer.push(celdaPromedio("na2", promedioDe(filtered.map(a => a.notaAsistencia2))));
+  if (mostrarNA) footer.push(celdaPromedio("na2", promedioDe(filtered.map(a => a.notaAsistencia2))));
   footer.push(<td key="inf2" className="px-1.5 py-1" style={footStyle}></td>);
   footer.push(<td key="int2" className="px-1.5 py-1" style={footStyle} title="Intensificación 2°C"></td>);
   footer.push(celdaPromedio("2c", promedioDe(filtered.map(a => a.nota2C))));
@@ -247,6 +268,9 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
           <option value="desaprobados">Desaprobados</option>
         </select>
         <button onClick={() => setColumnsOpen(true)} className="btn btn-ghost btn-xs" title="Configurar columnas de notas">Columnas de notas</button>
+        <label className="flex items-center gap-1 text-xs cursor-pointer" title="Mostrar u ocultar N.A (los valores no se borran)">
+          <input type="checkbox" checked={mostrarNA} onChange={e => void toggleNA(e.target.checked)} /> N.A
+        </label>
         <BorrarNotasMenu
           materiaId={materiaId}
           anioLectivo={anioLectivo}
@@ -264,13 +288,14 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
       </div>
 
       <div className="scroll-x" style={{ minHeight: 0 }}>
-        <table className="w-full" style={{ borderCollapse: "separate", borderSpacing: 0, fontSize: "0.75rem", minWidth: 984 + config.campos1.length * 30 + config.campos2.length * 30 }}>
+        <table className="w-full" style={{ borderCollapse: "separate", borderSpacing: 0, fontSize: "0.75rem", minWidth: nameWidth + (mostrarNA ? 720 : 640) }}>
           <TableHeader
             allSelected={selected.size === sorted.length}
             onToggleAll={toggleAll}
             hasRows={sorted.length > 0}
             config={config}
             nameWidth={nameWidth}
+            mostrarNA={mostrarNA}
             onRename={renombrar}
             onOpenColumns={() => setColumnsOpen(true)}
           />
@@ -355,9 +380,9 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                     <span>{a.apellidoNombre}</span>
                   </td>
                   {config.campos1.map(c => renderNotaCell(c, labelDe(config, c)))}
-                  <td className="text-center cursor-pointer"
+                  {mostrarNA && <td className="text-center"
                     style={{ ...cs, color: a.notaAsistencia1 !== null ? colorNota(a.notaAsistencia1) : undefined, fontWeight: 600 }}
-                    title="Nota de Asistencia 1°C">{a.notaAsistencia1 ?? ""}</td>
+                    title="Nota de Asistencia 1°C">{a.notaAsistencia1 ?? ""}</td>}
                   <td className="text-center" style={cs}>
                     {a.informe1 && <span className="badge" style={{
                       backgroundColor: a.informe1 === "TEA" ? "rgba(59,130,246,0.15)" : a.nota1C !== null && a.nota1C < 4 ? "rgba(239,68,68,0.15)" : "rgba(34,197,94,0.15)",
@@ -371,9 +396,9 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                   {renderNotaCell("intensificacion1", "Intensificación 1°C")}
                   <td className="text-center font-bold" style={{ ...cs, color: a.nota1C !== null ? (a.nota1C >= 7 ? "#2563eb" : "var(--success)") : undefined }}>{a.nota1C ?? ""}</td>
                   {config.campos2.map((c, i) => renderNotaCell(c, labelDe(config, c), i === 0))}
-                  <td className="text-center cursor-pointer"
+                  {mostrarNA && <td className="text-center"
                     style={{ ...cs, color: a.notaAsistencia2 !== null ? colorNota(a.notaAsistencia2) : undefined, fontWeight: 600 }}
-                    title="Nota de Asistencia 2°C">{a.notaAsistencia2 ?? ""}</td>
+                    title="Nota de Asistencia 2°C">{a.notaAsistencia2 ?? ""}</td>}
                   <td className="text-center" style={cs}>
                     {a.informe2 && <span className="badge" style={{
                       backgroundColor: a.informe2 === "TEA" ? "rgba(59,130,246,0.15)" : a.nota2C !== null && a.nota2C < 4 ? "rgba(239,68,68,0.15)" : "rgba(34,197,94,0.15)",
@@ -392,15 +417,13 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                   }}>{a.notaFinal ?? ""}</td>
                   <td className="text-center" style={cs}>
                     {a.situacionFinal === "Aprobado" ? (
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-semibold"
-                        style={{ backgroundColor: "rgba(59,130,246,0.12)", color: "#2563eb" }}>
-                        <span>✓</span> Aprobado
-                      </span>
+                      <span className="inline-flex items-center px-1 py-0.5 rounded text-xs font-bold"
+                        style={{ backgroundColor: "rgba(59,130,246,0.12)", color: "#2563eb" }}
+                        title="Aprobado" aria-label="Aprobado">✓</span>
                     ) : a.situacionFinal === "Desaprobado" ? (
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-semibold"
-                        style={{ backgroundColor: "rgba(34,197,94,0.12)", color: "var(--success)" }}>
-                        <span>✗</span> Desaprobado
-                      </span>
+                      <span className="inline-flex items-center px-1 py-0.5 rounded text-xs font-bold"
+                        style={{ backgroundColor: "rgba(34,197,94,0.12)", color: "var(--success)" }}
+                        title="Desaprobado" aria-label="Desaprobado">✗</span>
                     ) : null}
                   </td>
                   <td className="max-w-[100px] cursor-pointer" style={csLast}

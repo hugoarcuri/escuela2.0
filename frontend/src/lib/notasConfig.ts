@@ -70,8 +70,18 @@ export function siguienteCampo(activos: CampoNota[], excluidos: CampoNota[] = []
   return TODOS_CAMPOS.find(c => !usados.has(c)) ?? null;
 }
 
-/** Ancho sugerido para la columna de nombre, según el contenido visible. */
+/** Ancho exacto de la columna de nombre según el texto más ancho (incluido el encabezado). */
 export function anchoNombre(alumnos: { apellidoNombre: string }[]): number {
-  const masLargo = alumnos.reduce((max, a) => Math.max(max, a.apellidoNombre?.length || 0), 14);
-  return Math.min(340, Math.max(180, Math.round(masLargo * 7 + 44)));
+  const textos = ["Apellido y Nombre", ...alumnos.map(a => a.apellidoNombre || "")];
+  const masLargo = textos.reduce((max, t) => t.length > max.length ? t : max, "");
+  // Botón "R" (20 px) + margen (6 px) + padding de celda (8 px) + margen de seguridad.
+  const extra = 38;
+  if (typeof document !== "undefined") {
+    const ctx = document.createElement("canvas").getContext("2d");
+    if (ctx) {
+      ctx.font = "500 13px system-ui, sans-serif";
+      return Math.ceil(ctx.measureText(masLargo).width) + extra;
+    }
+  }
+  return masLargo.length * 7 + extra;
 }

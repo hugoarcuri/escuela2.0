@@ -157,6 +157,15 @@ export async function saveSettings(s: Record<string, string>): Promise<void> {
   }
 }
 
+/** Preferencia de vista: mostrar u ocultar N.A. Nunca borra los valores. */
+export async function getMostrarNotasAsistencia(): Promise<boolean> {
+  const settings = await getSettings();
+  return settings.mostrarNotasAsistencia !== "false";
+}
+export async function setMostrarNotasAsistencia(valor: boolean): Promise<void> {
+  await saveSettings({ mostrarNotasAsistencia: String(valor) });
+}
+
 /* Columnas de notas (por materia y año lectivo) */
 export async function getNotasConfig(materiaId: number, anioLectivo: number): Promise<NotasConfig> {
   const settings = await getSettings();

@@ -58,13 +58,13 @@ En la pestaña **Alumnos**, el botón **Columnas de notas** (o el engranaje en l
 
 El botón **🗑 Borrar notas** abre un menú chico con cuatro acciones directas: elegir una columna y **Borrar**, **1er cuatrimestre**, **2do cuatrimestre** y **Todo el año**. Todas piden confirmación y la configuración de columnas no se modifica.
 
-**N.A (nota de asistencia) no se borra nunca** y tampoco interviene en las reglas de aprobación.
+**N.A (nota de asistencia) no se borra nunca** y tampoco interviene en las reglas de aprobación. El casillero **N.A** en la barra de herramientas solo muestra u oculta esas dos columnas; los valores se conservan y la preferencia se guarda en `settings` (`mostrarNotasAsistencia`).
 
 La configuración se guarda en `settings` (clave `notasConfig_<materiaId>_<anioLectivo>`), por lo que viaja en el backup.
 
-Cada cuatrimestre tiene además una columna fija **Int.** (Intensificación), editable con un valor 0–10. Es informativa: no entra en los promedios ni en la nota final. Su valor se guarda por alumno/materia/año/cuatrimestre en `settings` (claves `intensificacion1_<materiaId>_<anioLectivo>` e `intensificacion2_<materiaId>_<anioLectivo>`) y también viaja en el backup.
+Cada cuatrimestre tiene además una columna fija **Int.** (Intensificación), editable con un valor 0–10. No entra en los promedios, pero decide la aprobación cuando el promedio es menor a 7 y, si se usa, es la nota final. Su valor se guarda por alumno/materia/año/cuatrimestre en `settings` (claves `intensificacion1_<materiaId>_<anioLectivo>` e `intensificacion2_<materiaId>_<anioLectivo>`) y también viaja en el backup.
 
-La columna **Apellido y Nombre** se autoajusta al contenido más largo (entre 180 y 340 px) en **Alumnos** y **Asistencias**, y se mantiene fija al desplazarse horizontalmente.
+La columna **Apellido y Nombre** se autoajusta al texto más ancho (medido con el mismo tipo de letra, incluido el encabezado) en **Alumnos** y **Asistencias**, y se mantiene fija al desplazarse horizontalmente. La tabla usa anchos compactos y el Estado final se resume en `✓`/`✗` (el detalle está en el tooltip) para aprovechar mejor la pantalla.
 
 ## Año lectivo
 
