@@ -40,7 +40,7 @@ export default function BorrarNotasMenu({ materiaId, anioLectivo, config, onDone
 
   return (
     <div className="relative">
-      <button onClick={() => setOpen(v => !v)} className="btn btn-ghost btn-xs" title="Borrar notas">🗑 Borrar notas</button>
+      <button onClick={() => setOpen(v => !v)} className="btn btn-ghost btn-xs" title="Borrar notas">Borrar notas</button>
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
@@ -56,7 +56,7 @@ export default function BorrarNotasMenu({ materiaId, anioLectivo, config, onDone
                   `¿Borrar las notas de ${labelDe(config, campo)}?`,
                   () => clearNotaColumn(materiaId, anioLectivo, campo),
                   "✓ Columna borrada",
-                )} className="btn btn-danger btn-xs">Borrar</button>
+                )} className="btn btn-danger btn-xs">Borrar columna</button>
               </div>
             ) : (
               <p className="text-xs mb-1" style={{ color: "var(--text-secondary)" }}>Sin columnas activas</p>
@@ -65,19 +65,19 @@ export default function BorrarNotasMenu({ materiaId, anioLectivo, config, onDone
               onMouseOut={e => e.currentTarget.style.background = "transparent"}
               onClick={() => void borrar("¿Borrar el 1er cuatrimestre? Incluye Int.",
                 () => clearNotasCuatri(materiaId, anioLectivo, config.campos1, 1), "✓ 1er cuatrimestre borrado")}>
-              1er cuatrimestre
+              Borrar 1 cuatrimestre
             </button>
             <button style={item} onMouseOver={e => e.currentTarget.style.background = "var(--hover-bg)"}
               onMouseOut={e => e.currentTarget.style.background = "transparent"}
               onClick={() => void borrar("¿Borrar el 2do cuatrimestre? Incluye Int.",
                 () => clearNotasCuatri(materiaId, anioLectivo, config.campos2, 2), "✓ 2do cuatrimestre borrado")}>
-              2do cuatrimestre
+              Borrar 2 cuatrimestre
             </button>
             <button style={{ ...item, fontWeight: 700 }} onMouseOver={e => e.currentTarget.style.background = "var(--hover-bg)"}
               onMouseOut={e => e.currentTarget.style.background = "transparent"}
               onClick={() => void borrar("¿Borrar todas las notas del año? Incluye Int.",
                 () => clearNotasAnio(materiaId, anioLectivo, config), "✓ Año borrado")}>
-              Todo el año
+              Borrar el año
             </button>
           </div>
         </>

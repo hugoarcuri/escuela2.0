@@ -79,7 +79,7 @@ export function anchoNombre(alumnos: { apellidoNombre: string }[]): number {
   if (typeof document !== "undefined") {
     const ctx = document.createElement("canvas").getContext("2d");
     if (ctx) {
-      ctx.font = '500 13px Inter, system-ui, sans-serif';
+      ctx.font = '500 14px Inter, system-ui, sans-serif';
       return Math.ceil(ctx.measureText(masLargo).width) + extra;
     }
   }

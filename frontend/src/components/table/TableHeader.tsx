@@ -8,7 +8,10 @@ interface Props {
   hasRows: boolean;
   config: NotasConfig;
   nameWidth: number;
+  autoNameWidth: number;
   mostrarNA: boolean;
+  onNameWidthChange: (ancho: number) => void;
+  onNameWidthCommit: (ancho: number | null) => void;
   onRename: (campo: CampoNota, valor: string) => void;
   onOpenColumns: () => void;
 }
@@ -36,8 +39,11 @@ const TOOLTIPS: Record<string, string> = {
   "Obs.": "Observaciones",
 };
 
+const limitar = (n: number) => Math.max(120, Math.min(600, Math.round(n)));
+
 export default function TableHeader({
-  allSelected, onToggleAll, hasRows, config, nameWidth, mostrarNA, onRename, onOpenColumns,
+  allSelected, onToggleAll, hasRows, config, nameWidth, autoNameWidth, mostrarNA,
+  onNameWidthChange, onNameWidthCommit, onRename, onOpenColumns,
 }: Props) {
   const [editing, setEditing] = useState<CampoNota | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -47,29 +53,29 @@ export default function TableHeader({
     label: labelDe(config, campo),
     tooltip: labelDe(config, campo),
     campo,
-    minW: 40,
+    minW: 32,
     thickLeft: segundo && i === 0,
   }));
   const naCol = (cuatri: 1 | 2): ColDef => ({
-    key: `N.A ${cuatri}`, label: "N.A", tooltip: TOOLTIPS[`N.A ${cuatri}`], minW: 40,
+    key: `N.A ${cuatri}`, label: "N.A", tooltip: TOOLTIPS[`N.A ${cuatri}`], minW: 32,
   });
 
   const cols: ColDef[] = [
     { key: "", label: "", tooltip: "", minW: 28 },
-    { key: "Apellido y Nombre", label: "Apellido y Nombre", tooltip: "Apellido y Nombre del alumno", minW: nameWidth },
+    { key: "Apellido y Nombre", label: "Apellido y Nombre", tooltip: "Arrastrá el borde para cambiar el ancho", minW: nameWidth },
     ...notaCols(config.campos1, false),
     ...(mostrarNA ? [naCol(1)] : []),
-    { key: "Inf 1", label: "Inf", tooltip: TOOLTIPS["Inf 1"], minW: 34 },
-    { key: "1°C", label: "1°C", tooltip: TOOLTIPS["1°C"], minW: 36 },
-    { key: "Int. 1", label: "Int.", tooltip: TOOLTIPS["Int. 1"], minW: 30 },
+    { key: "Inf 1", label: "Inf", tooltip: TOOLTIPS["Inf 1"], minW: 30 },
+    { key: "1°C", label: "1°C", tooltip: TOOLTIPS["1°C"], minW: 38 },
+    { key: "Int. 1", label: "Int.", tooltip: TOOLTIPS["Int. 1"], minW: 28 },
     ...notaCols(config.campos2, true),
     ...(mostrarNA ? [naCol(2)] : []),
-    { key: "Inf 2", label: "Inf", tooltip: TOOLTIPS["Inf 2"], minW: 34 },
-    { key: "2°C", label: "2°C", tooltip: TOOLTIPS["2°C"], minW: 36 },
-    { key: "Int. 2", label: "Int.", tooltip: TOOLTIPS["Int. 2"], minW: 30 },
-    { key: "N Final", label: "Final", tooltip: TOOLTIPS["N Final"], minW: 42 },
-    { key: "Sit.", label: "Sit.", tooltip: TOOLTIPS["Sit."], minW: 50 },
-    { key: "Obs.", label: "Obs.", tooltip: TOOLTIPS["Obs."], minW: 60 },
+    { key: "Inf 2", label: "Inf", tooltip: TOOLTIPS["Inf 2"], minW: 30 },
+    { key: "2°C", label: "2°C", tooltip: TOOLTIPS["2°C"], minW: 38 },
+    { key: "Int. 2", label: "Int.", tooltip: TOOLTIPS["Int. 2"], minW: 28 },
+    { key: "N Final", label: "Final", tooltip: TOOLTIPS["N Final"], minW: 40 },
+    { key: "Sit.", label: "Sit.", tooltip: TOOLTIPS["Sit."], minW: 44 },
+    { key: "Obs.", label: "Obs.", tooltip: TOOLTIPS["Obs."], minW: 48 },
   ];
 
   const thBase: React.CSSProperties = {
@@ -77,26 +83,26 @@ export default function TableHeader({
     borderBottom: "1px solid var(--border-color)",
     borderRight: "1px solid var(--border-color)",
     color: "var(--text-secondary)",
-    fontSize: "0.7rem",
+    fontSize: "0.8rem",
     fontWeight: 600,
     whiteSpace: "nowrap",
-    padding: "4px 3px",
+    padding: "3px 2px",
     textAlign: "center",
   };
   const thLast: React.CSSProperties = { ...thBase, borderRight: "none" };
   const thGroup: React.CSSProperties = {
     ...thBase,
     backgroundColor: "var(--bg-secondary)",
-    fontSize: "0.65rem",
+    fontSize: "0.7rem",
     fontWeight: 700,
     textTransform: "uppercase",
     letterSpacing: "0.03em",
-    padding: "3px 3px",
+    padding: "3px 2px",
   };
   const thGroupLast: React.CSSProperties = { ...thGroup, borderRight: "none" };
   const thName: React.CSSProperties = {
     ...thBase, position: "sticky", left: 28, zIndex: 15, textAlign: "left", paddingLeft: 4,
-    width: nameWidth, minWidth: nameWidth, maxWidth: nameWidth, overflow: "hidden", textOverflow: "ellipsis",
+    width: nameWidth, minWidth: nameWidth, maxWidth: nameWidth, overflow: "visible",
   };
   const thCheck: React.CSSProperties = { ...thBase, position: "sticky", left: 0, zIndex: 15 };
 
@@ -113,6 +119,28 @@ export default function TableHeader({
     setEditing(null);
   }
 
+  function startResize(e: React.PointerEvent<HTMLDivElement>) {
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const startW = nameWidth;
+    const move = (ev: PointerEvent) => onNameWidthChange(limitar(startW + ev.clientX - startX));
+    const up = (ev: PointerEvent) => {
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      onNameWidthCommit(limitar(startW + ev.clientX - startX));
+    };
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+  }
+
+  function resetWidth(e: React.MouseEvent<HTMLDivElement>) {
+    e.preventDefault();
+    e.stopPropagation();
+    onNameWidthChange(autoNameWidth);
+    onNameWidthCommit(null);
+  }
+
   return (
     <thead>
       <tr>
@@ -127,7 +155,7 @@ export default function TableHeader({
               }}>
               {g.label ? (
                 <span onClick={onOpenColumns} style={{ cursor: "pointer" }} title="Configurar columnas de notas">
-                  {g.label} · columnas ⚙
+                  {g.label} · columnas
                 </span>
               ) : null}
             </th>
@@ -151,12 +179,21 @@ export default function TableHeader({
                 position: isCheck || isName ? style.position as any : "sticky",
                 top: isCheck || isName ? style.top as any : 26,
                 zIndex: isCheck ? 16 : isName ? 15 : 11,
-                minWidth: c.minW || 40,
+                minWidth: c.minW || 32,
                 borderLeft: c.thickLeft ? "3px solid var(--accent)" : style.borderLeft,
               }}
               title={c.tooltip || undefined}>
               {c.key === "" ? (
                 <input type="checkbox" onChange={onToggleAll} checked={allSelected && hasRows} />
+              ) : isName ? (
+                <>
+                  <span style={{ display: "inline-block", maxWidth: nameWidth - 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "bottom" }}>
+                    {c.label}
+                  </span>
+                  <div onPointerDown={startResize} onDoubleClick={resetWidth}
+                    title="Arrastrá para redimensionar · doble clic para autoajustar"
+                    style={{ position: "absolute", right: -3, top: 0, bottom: 0, width: 7, cursor: "col-resize", zIndex: 20 }} />
+                </>
               ) : c.campo && editing === c.campo ? (
                 <input ref={inputRef} type="text" defaultValue={labelDe(config, c.campo)}
                   onBlur={() => saveEdit(c.campo!, inputRef.current)}

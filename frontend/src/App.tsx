@@ -21,6 +21,13 @@ import StatsBar from "./components/table/StatsBar";
 import { useConfirm, useAlert } from "./components/Modals";
 import { aniosLectivos } from "./lib/fechas";
 
+const ESCALA_MIN = 0.85;
+const ESCALA_MAX = 1.4;
+
+function escalaValida(n: number): boolean {
+  return Number.isFinite(n) && n >= ESCALA_MIN && n <= ESCALA_MAX;
+}
+
 export default function App() {
   const { theme, toggleTheme } = useTheme();
   const sel = useSelection();
@@ -39,6 +46,10 @@ export default function App() {
   const [adminMateriaOpen, setAdminMateriaOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notaFinalMode, setNotaFinalMode] = useState("auto");
+  const [escalaTexto, setEscalaTexto] = useState(() => {
+    const guardada = Number(localStorage.getItem("escalaTexto"));
+    return escalaValida(guardada) ? Math.round(guardada * 100) / 100 : 1;
+  });
   const [tab, setTab] = useState<"alumnos" | "asistencias" | "agenda">("alumnos");
   const [importModal, setImportModal] = useState<"excel" | "paste" | null>(null);
   const [importFile, setImportFile] = useState<File | null>(null);
@@ -49,10 +60,23 @@ export default function App() {
   const { alert, modal: alertModal } = useAlert();
 
   useEffect(() => {
+    (document.documentElement.style as any).zoom = String(escalaTexto);
+  }, [escalaTexto]);
+
+  useEffect(() => {
     getSettings().then(s => {
       if (s.notaFinalMode) { setNotaFinalMode(s.notaFinalMode); setApiNotaMode(s.notaFinalMode); }
-    });
+      const escala = Number(s.escalaTexto);
+      if (escalaValida(escala)) cambiarEscala(escala, false);
+    }).catch(() => { /* usa la preferencia local */ });
   }, []);
+
+  function cambiarEscala(siguiente: number, guardar = true) {
+    const escala = Math.max(ESCALA_MIN, Math.min(ESCALA_MAX, Math.round(siguiente * 100) / 100));
+    setEscalaTexto(escala);
+    localStorage.setItem("escalaTexto", String(escala));
+    if (guardar) void saveSettings({ escalaTexto: String(escala) }).catch(() => { /* preferencia local */ });
+  }
 
   async function handleImportExcel() {
     if (!importFile) return;
@@ -83,7 +107,13 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: "var(--bg-secondary)" }}>
-      <Header theme={theme} onToggleTheme={toggleTheme} schoolInfo={schoolInfo} />
+      <Header
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        escalaTexto={escalaTexto}
+        onCambiarEscala={cambiarEscala}
+        schoolInfo={schoolInfo}
+      />
       <main className="max-w-7xl mx-auto w-full px-3 md:px-4 py-2 md:py-4 space-y-2 md:space-y-3 flex flex-col">
 
         {/* Top bar: year + settings + tools */}

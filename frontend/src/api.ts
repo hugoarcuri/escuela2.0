@@ -157,6 +157,17 @@ export async function saveSettings(s: Record<string, string>): Promise<void> {
   }
 }
 
+/** Ancho elegido para la columna de nombre. null = autoajuste al contenido. */
+export async function getAnchoNombre(contexto: "alumnos" | "asistencias"): Promise<number | null> {
+  const settings = await getSettings();
+  const n = Number(settings[`anchoNombre_${contexto}`]);
+  return Number.isFinite(n) && n >= 120 && n <= 600 ? Math.round(n) : null;
+}
+export async function setAnchoNombre(contexto: "alumnos" | "asistencias", valor: number | null): Promise<void> {
+  const ancho = valor === null ? "auto" : String(Math.max(120, Math.min(600, Math.round(valor))));
+  await saveSettings({ [`anchoNombre_${contexto}`]: ancho });
+}
+
 /** Preferencia de vista: mostrar u ocultar N.A. Nunca borra los valores. */
 export async function getMostrarNotasAsistencia(): Promise<boolean> {
   const settings = await getSettings();

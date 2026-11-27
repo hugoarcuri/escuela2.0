@@ -87,7 +87,7 @@ export default function NotasColumnsModal({ materiaId, anioLectivo, config, onCh
         <div className="flex items-center justify-between mb-2">
           <h3 className="text-sm font-semibold" style={{ color }}>{titulo}</h3>
           <button onClick={() => void agregar(base)} disabled={saving || libres === 0}
-            className="btn btn-ghost btn-xs">+ Agregar</button>
+            className="btn btn-ghost btn-xs">+ Nota</button>
         </div>
         {activos.map(campo => (
           <div key={campo} className="flex items-center gap-2 mb-1.5">

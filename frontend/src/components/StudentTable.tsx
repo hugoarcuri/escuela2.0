@@ -1,8 +1,8 @@
 import { useState, useRef, useCallback, useMemo, useEffect } from "react";
 import type { Alumno } from "../types";
 import {
-  batchUpdateAlumno, deleteAlumnosBulk, getMostrarNotasAsistencia, getNotasConfig,
-  saveIntensificacion, saveNotasConfig, setMostrarNotasAsistencia,
+  batchUpdateAlumno, deleteAlumnosBulk, getAnchoNombre, getMostrarNotasAsistencia,
+  getNotasConfig, saveIntensificacion, saveNotasConfig, setAnchoNombre, setMostrarNotasAsistencia,
 } from "../api";
 import { anchoNombre, labelDe, defaultNotasConfig, LABELS_DEFAULT } from "../lib/notasConfig";
 import type { CampoNota, NotasConfig } from "../lib/notasConfig";
@@ -64,6 +64,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
   const [filtro, setFiltro] = useState("todos");
   const [config, setConfig] = useState<NotasConfig>(defaultNotasConfig);
   const [mostrarNA, setMostrarNA] = useState(true);
+  const [anchoNombreFijo, setAnchoNombreFijo] = useState<number | null>(null);
   const [columnsOpen, setColumnsOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const savingRef = useRef(false);
@@ -78,6 +79,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
   useEffect(() => {
     let cancelled = false;
     void getMostrarNotasAsistencia().then(v => { if (!cancelled) setMostrarNA(v); });
+    void getAnchoNombre("alumnos").then(v => { if (!cancelled) setAnchoNombreFijo(v); });
     return () => { cancelled = true; };
   }, []);
 
@@ -101,7 +103,8 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
   const promedioCol = (campo: CampoNota): number | null => promedioDe(filtered.map(a => a[campo]));
   const promedioGeneral = promedioDe(filtered.map(a => a.notaFinal));
   const camposOrden: CampoEditable[] = [...config.campos1, "intensificacion1", "observaciones", ...config.campos2, "intensificacion2"];
-  const nameWidth = useMemo(() => anchoNombre(sortedSafe(alumnos)), [alumnos, fontReady]);
+  const autoNameWidth = useMemo(() => anchoNombre(sortedSafe(alumnos)), [alumnos, fontReady]);
+  const nameWidth = anchoNombreFijo ?? autoNameWidth;
 
   const mostrarMsg = useCallback((msg: string) => {
     setSavedMsg(msg);
@@ -232,9 +235,9 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
 
   if (sorted.length === 0) return <><div className="empty-state">No hay alumnos</div>{confirmModal}</>;
 
-  const cs: React.CSSProperties = { borderBottom: "1px solid var(--border-color)", borderRight: "1px solid var(--border-color)", color: "var(--text-primary)", padding: "4px 2px", fontSize: "0.75rem" };
-  const csLast: React.CSSProperties = { borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)", padding: "4px 2px", fontSize: "0.75rem" };
-  const footStyle: React.CSSProperties = { ...cs, borderTop: "1px solid var(--border-color)", textAlign: "center", fontWeight: 600, fontSize: "0.75rem", color: "var(--text-secondary)" };
+  const cs: React.CSSProperties = { borderBottom: "1px solid var(--border-color)", borderRight: "1px solid var(--border-color)", color: "var(--text-primary)", padding: "4px 2px", fontSize: "0.875rem" };
+  const csLast: React.CSSProperties = { borderBottom: "1px solid var(--border-color)", color: "var(--text-primary)", padding: "4px 2px", fontSize: "0.875rem" };
+  const footStyle: React.CSSProperties = { ...cs, borderTop: "1px solid var(--border-color)", textAlign: "center", fontWeight: 600, fontSize: "0.875rem", color: "var(--text-secondary)" };
 
   function celdaPromedio(key: string, valor: number | null, extra?: React.CSSProperties) {
     return <td key={key} className="px-1.5 py-1" style={{ ...footStyle, ...extra, color: valor !== null ? colorNota(valor) : "var(--text-secondary)" }}>{valor ?? ""}</td>;
@@ -276,7 +279,6 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
           <option value="aprobados">Aprobados</option>
           <option value="desaprobados">Desaprobados</option>
         </select>
-        <button onClick={() => setColumnsOpen(true)} className="btn btn-ghost btn-xs" title="Configurar columnas de notas">Columnas de notas</button>
         <label className="flex items-center gap-1 text-xs cursor-pointer" title="Mostrar u ocultar N.A (los valores no se borran)">
           <input type="checkbox" checked={mostrarNA} onChange={e => void toggleNA(e.target.checked)} /> N.A
         </label>
@@ -297,14 +299,17 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
       </div>
 
       <div className="scroll-x" style={{ minHeight: 0 }}>
-        <table className="w-full" style={{ borderCollapse: "separate", borderSpacing: 0, fontSize: "0.75rem", minWidth: nameWidth + (mostrarNA ? 720 : 640) }}>
+        <table style={{ borderCollapse: "separate", borderSpacing: 0, width: "auto", fontSize: "0.875rem", minWidth: nameWidth + (mostrarNA ? 600 : 530) }}>
           <TableHeader
             allSelected={selected.size === sorted.length}
             onToggleAll={toggleAll}
             hasRows={sorted.length > 0}
             config={config}
             nameWidth={nameWidth}
+            autoNameWidth={autoNameWidth}
             mostrarNA={mostrarNA}
+            onNameWidthChange={setAnchoNombreFijo}
+            onNameWidthCommit={ancho => void setAnchoNombre("alumnos", ancho).catch(() => mostrarMsg("✗ Error al guardar el ancho"))}
             onRename={renombrar}
             onOpenColumns={() => setColumnsOpen(true)}
           />
@@ -318,7 +323,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                 borderBottom: "1px solid var(--border-color)",
                 borderRight: "1px solid var(--border-color)",
                 color: "var(--text-primary)",
-                fontSize: "0.8125rem",
+                fontSize: "0.875rem",
                 whiteSpace: "nowrap",
                 overflow: "hidden",
                 textOverflow: "ellipsis",
@@ -355,7 +360,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                       ...cs, ...thickBorder,
                       color: val !== null ? (intensificacion ? "#7c3aed" : colorNota(val)) : undefined,
                       backgroundColor: intensificacion && val !== null ? "rgba(124,58,237,0.12)" : bgNota(val),
-                      fontSize: "0.8125rem", fontWeight: 600,
+                      fontSize: "0.875rem", fontWeight: 600,
                     }}
                     onClick={() => startEdit(a.id, campo, valorEditable(a, campo))}
                     title={`${titulo} · clic para editar`}>
@@ -402,7 +407,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                       {a.intensificacion1 !== null && a.intensificacion1 >= 4 && a.nota1C !== null && a.nota1C < 7 && <sup className="ml-0.5 text-[9px]">*</sup>}
                     </span>}
                   </td>
-                  <td className="text-center font-bold" style={{ ...cs, color: a.nota1C !== null ? (a.nota1C >= 7 ? "#2563eb" : "var(--success)") : undefined }}>{a.nota1C ?? ""}</td>
+                  <td className="text-center font-bold" style={{ ...cs, fontSize: "0.9375rem", color: a.nota1C !== null ? (a.nota1C >= 7 ? "#2563eb" : "var(--success)") : undefined }}>{a.nota1C ?? ""}</td>
                   {renderNotaCell("intensificacion1", "Intensificación 1°C")}
                   {config.campos2.map((c, i) => renderNotaCell(c, labelDe(config, c), i === 0))}
                   {mostrarNA && <td className="text-center"
@@ -418,10 +423,10 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                       {a.intensificacion2 !== null && a.intensificacion2 >= 4 && a.nota2C !== null && a.nota2C < 7 && <sup className="ml-0.5 text-[9px]">*</sup>}
                     </span>}
                   </td>
-                  <td className="text-center font-bold" style={{ ...cs, color: a.nota2C !== null ? (a.nota2C >= 7 ? "#2563eb" : "var(--success)") : undefined }}>{a.nota2C ?? ""}</td>
+                  <td className="text-center font-bold" style={{ ...cs, fontSize: "0.9375rem", color: a.nota2C !== null ? (a.nota2C >= 7 ? "#2563eb" : "var(--success)") : undefined }}>{a.nota2C ?? ""}</td>
                   {renderNotaCell("intensificacion2", "Intensificación 2°C")}
                   <td className="text-center font-bold" style={{
-                    ...cs,
+                    ...cs, fontSize: "1rem",
                     color: a.notaFinal !== null ? (a.notaFinal >= 7 ? "#2563eb" : a.notaFinal >= 4 ? "var(--success)" : "var(--danger)") : undefined,
                   }}>{a.notaFinal ?? ""}</td>
                   <td className="text-center" style={cs}>
