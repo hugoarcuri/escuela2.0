@@ -55,7 +55,7 @@ export default function Selectors({
   const gearBase = "h-9 w-9 md:h-10 md:w-10 rounded-lg border hover:bg-[var(--hover-bg)] transition-colors shrink-0 grid place-items-center";
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.15fr_0.95fr_1.45fr_1.05fr] gap-2">
       <div className="flex gap-1 min-w-0">
         <div ref={escuelaRef} className="relative flex-1 min-w-0">
           <div role="button" tabIndex={0} onClick={() => setEscuelaOpen(!escuelaOpen)}
