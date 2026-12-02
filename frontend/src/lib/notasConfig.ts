@@ -156,15 +156,16 @@ export function siguienteCampo(activos: CampoNota[], excluidos: CampoNota[] = []
 /** Ancho exacto de la columna de nombre según el texto más ancho (incluido el encabezado). */
 export function anchoNombre(alumnos: { apellidoNombre: string }[]): number {
   const textos = ["Apellido y Nombre", ...alumnos.map(a => a.apellidoNombre || "")];
-  const masLargo = textos.reduce((max, t) => t.length > max.length ? t : max, "");
-  // Botón "R" (20 px) + margen (6 px) + padding de celda (8 px) + margen de seguridad.
-  const extra = 38;
+  // Botón "R" (20 px) + margen (6 px) + padding de celda (4 px) + borde (1 px) + margen de seguridad.
+  const extra = 44;
   if (typeof document !== "undefined") {
     const ctx = document.createElement("canvas").getContext("2d");
     if (ctx) {
-      ctx.font = '500 14px Inter, system-ui, sans-serif';
-      return Math.ceil(ctx.measureText(masLargo).width) + extra;
+      ctx.font = '500 14px Inter, "Segoe UI", system-ui, -apple-system, sans-serif';
+      const masAncho = textos.reduce((max, t) => Math.max(max, ctx.measureText(t).width), 0);
+      return Math.ceil(masAncho) + extra;
     }
   }
-  return masLargo.length * 7 + extra;
+  const masLargo = textos.reduce((max, t) => t.length > max.length ? t : max, "");
+  return masLargo.length * 8 + extra;
 }

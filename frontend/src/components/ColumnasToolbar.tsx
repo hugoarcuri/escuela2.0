@@ -103,23 +103,23 @@ export default function ColumnasToolbar({ materiaId, anioLectivo, config, onChan
   return (
     <div className="flex items-center gap-1">
       <select value={cuatri} onChange={e => { setCuatri(Number(e.target.value) as CuatriInt); setMenu(null); }}
-        className="input !w-auto !py-0.5 !text-xs !px-1" title="Cuatrimestre donde agregar o quitar columnas">
+        className="input !w-auto !min-h-0 !h-9 md:!h-8 !py-0 !text-xs !px-2" title="Cuatrimestre donde agregar o quitar columnas">
         <option value={1}>1° cuatri</option>
         <option value={2}>2° cuatri</option>
       </select>
-      <button onClick={() => void agregar("nota")} className="btn btn-primary btn-xs" title="Agregar una nota al cuatrimestre elegido">
+      <button onClick={() => void agregar("nota")} className="btn btn-primary btn-tool" title="Agregar una nota al cuatrimestre elegido">
         + Nota
       </button>
       <div className="relative">
-        <button onClick={() => setMenu(menu === "nota" ? null : "nota")} className="btn btn-danger btn-xs"
+        <button onClick={() => setMenu(menu === "nota" ? null : "nota")} className="btn btn-danger btn-tool"
           title="Quitar una nota del cuatrimestre elegido">− Nota</button>
         {menu === "nota" && desplegable("nota")}
       </div>
-      <button onClick={() => void agregar("int")} className="btn btn-ghost btn-xs" title="Agregar una Int. al cuatrimestre elegido">
+      <button onClick={() => void agregar("int")} className="btn btn-primary btn-tool" title="Agregar una Int. al cuatrimestre elegido">
         + Int.
       </button>
       <div className="relative">
-        <button onClick={() => setMenu(menu === "int" ? null : "int")} className="btn btn-danger btn-xs"
+        <button onClick={() => setMenu(menu === "int" ? null : "int")} className="btn btn-danger btn-tool"
           title="Quitar una Int. agregada del cuatrimestre elegido">− Int.</button>
         {menu === "int" && desplegable("int")}
       </div>

@@ -141,7 +141,9 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
     "observaciones",
   ];
   const autoNameWidth = useMemo(() => anchoNombre(sortedSafe(alumnos)), [alumnos, fontReady]);
-  const nameWidth = anchoNombreFijo ?? autoNameWidth;
+  // El ancho manual solo puede agrandar la columna: nunca por debajo del autoajuste,
+  // así ningún apellido queda cortado aunque se haya guardado un ancho viejo.
+  const nameWidth = Math.max(autoNameWidth, anchoNombreFijo ?? 0);
 
   const mostrarMsg = useCallback((msg: string) => {
     setSavedMsg(msg);
@@ -338,7 +340,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
 
       <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 border-b shrink-0" style={{ borderColor: "var(--border-color)", minHeight: 36 }}>
         <select value={filtro} onChange={e => setFiltro(e.target.value)}
-          className="input !w-auto !py-0.5 !text-xs !px-2">
+          className="input !w-auto !min-h-0 !h-9 md:!h-8 !py-0 !text-xs !px-2">
           <option value="todos">Todos</option>
           <option value="TEA">TEA</option>
           <option value="TEP">TEP</option>
@@ -426,7 +428,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                 const thickBorder = thickLeft ? { borderLeft: "3px solid var(--accent)" } : {};
                 if (isEditing(campo)) {
                   return (
-                    <td className="p-0" style={{ ...cs, ...thickBorder }}>
+                    <td key={campo} className="p-0" style={{ ...cs, ...thickBorder }}>
                       <input ref={inputRef} type="number" step="0.5" min="0" max="10"
                         value={editValue} onChange={e => setEditValue(e.target.value)}
                         onBlur={saveEdit}
@@ -438,7 +440,7 @@ export default function StudentTable({ alumnos, onRefresh, onEdit, materiaId, an
                   );
                 }
                 return (
-                  <td className="text-center cursor-pointer"
+                  <td key={campo} className="text-center cursor-pointer"
                     style={{
                       ...cs, ...thickBorder,
                       color: val !== null ? (intensificacion ? "#7c3aed" : colorNota(val)) : undefined,

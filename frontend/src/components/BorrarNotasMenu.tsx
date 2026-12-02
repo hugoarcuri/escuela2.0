@@ -72,7 +72,7 @@ export default function BorrarNotasMenu({ materiaId, anioLectivo, config, onDone
 
   return (
     <div className="relative">
-      <button onClick={() => setOpen(v => !v)} className="btn btn-ghost btn-xs" title="Borrar notas">Borrar notas</button>
+      <button onClick={() => setOpen(v => !v)} className="btn btn-secondary btn-tool" title="Borrar notas">Borrar notas</button>
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
